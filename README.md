@@ -19,6 +19,17 @@ see the floorplan and Santa's Mailroom, and see their own totals. Opened from th
 "Anyone" only lets the app reach the script: every request must carry launch data signed by Telegram for this bot,
 from a member of the promoter group, or it is refused.
 
+## Name, emoji and the list in the group
+
+The first time a promoter taps Get Started, the app asks two things: the name to show, and an emoji they type
+themselves (one per promoter; the app shows which are taken). Both are saved on the Promoters tab and can be
+changed from Profile.
+
+Whenever the items sold change, the bot posts today's list to the promoter group, one line per item with the seller's
+emoji (`1. Arc Ultra White 🔥`), and deletes its previous list, so the newest list is always the last message. Item
+names and colours only: no prices and no customer details. Engagements are never posted. The bot must stay an
+admin of the group so it can delete its old list.
+
 ## How saving works
 Each tap is an event with its own ID, queued on the phone until the backend confirms it. A weak signal never loses a tap,
 and a retried request never counts twice. The sheet keeps every change as a +1 or −1 row.

@@ -13,6 +13,12 @@ check('every icon-only button has a label', () => {
   assert.deepStrictEqual(bad, []);
 });
 check('the page has a language, a title and the mobile viewport', () => { assert.match(html, /<html lang="en">/); assert.match(html, /<title>[^<]+<\/title>/); assert.match(html, /name="viewport"/); });
+check('the app and the backend accept exactly the same emojis', () => {
+  const gs = fs.readFileSync(path.join(ROOT, 'backend', 'Code.gs'), 'utf8');
+  const chars = (t) => (/\^\(\?:\[\\p\{Extended_Pictographic\}[^\n]*?\$\/u/.exec(t) || [''])[0], look = (t) => (/\\p\{Emoji_Presentation\}\|\\uFE0F\|\\p\{Regional_Indicator\}\{2\}/.exec(t) || [''])[0];
+  assert.ok(chars(html) && chars(html) === chars(gs), 'character rule differs'); assert.ok(look(html) && look(html) === look(gs), 'emoji-look rule differs');
+  assert.match(html, /length <= 16/); assert.match(gs, /length > 16/);
+});
 check('search engines are told not to index it', () => { assert.match(html, /noindex/); assert.match(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'), /noindex/); });
 check('no bot token, API key or password anywhere in the repo', () => {
   const pat = /\b\d{8,10}:[A-Za-z0-9_-]{35}\b|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY|password\s*[:=]\s*['"][^'"]+/;

@@ -74,6 +74,103 @@ check('a date someone retyped in the sheet still counts', () => { const before =
 check('a full tab grows instead of failing', () => { const ev = []; for (let i = 0; i < 40; i++) ev.push({ id: id(), kind: 'eng', delta: 1, source: 'friend' }); r = call({ action: 'sync', initData: initData(ann), events: ev }); assert.ok(stats.inserted > 0); assert.strictEqual(r.sources.friend, 40); });
 check('at most 200 events per request', () => { const ev = []; for (let i = 0; i < 250; i++) ev.push({ id: id(), kind: 'eng', delta: 1, source: 'telegram' }); r = call({ action: 'sync', initData: initData(ann), events: ev }); assert.strictEqual(r.sources.telegram, 200); });
 
+console.log('Name, emoji and the sales list in the group');
+{
+  const h = makeGas(CODE, { members: { 111: 'member', 333: 'member', 555: 'member' } }); h.ctx.setup();
+  const A = () => initData(ann), B = () => initData({ id: 333, first_name: 'Ben' }), C = () => initData({ id: 555, first_name: 'Cy' });
+  const sale = (who, product, colour, delta = 1) => h.call({ action: 'sync', initData: who(), events: [{ id: id(), kind: 'sale', delta, product, colour }] });
+  const chat = () => h.tg.chat.map((m) => m.text);
+  let x;
+  check('first sign-in: no name or emoji yet, nothing taken', () => { x = h.call({ action: 'init', initData: A() }); assert.strictEqual(x.profile, null); assert.deepStrictEqual(x.taken, []); });
+  check('promoter tab has the two new headings', () => assert.deepStrictEqual(h.sheets.Promoters.rows[0].slice(5), ['Name in app', 'Emoji']));
+  check('saving name and emoji', () => { x = h.call({ action: 'profile', initData: A(), name: '  Ann  ', emoji: '🔥' }); assert.ok(x.ok); assert.deepStrictEqual(x.profile, { name: 'Ann', emoji: '🔥' }); assert.deepStrictEqual(JSON.parse(JSON.stringify(h.sheets.Promoters.rows[1].slice(5))), ['Ann', '🔥']); assert.strictEqual(h.sheets.Promoters.rows.length, 2); });
+  check('next sign-in remembers them', () => { x = h.call({ action: 'init', initData: A() }); assert.deepStrictEqual(x.profile, { name: 'Ann', emoji: '🔥' }); assert.strictEqual(x.name, 'Ann'); });
+  check('someone else sees 🔥 as taken, and cannot pick it', () => {
+    x = h.call({ action: 'init', initData: B() }); assert.deepStrictEqual(x.taken, ['🔥']);
+    x = h.call({ action: 'profile', initData: B(), name: 'Ben', emoji: '🔥' }); assert.strictEqual(x.error, 'emoji_taken'); assert.deepStrictEqual(x.taken, ['🔥']);
+  });
+  check('empty name: refused', () => assert.strictEqual(h.call({ action: 'profile', initData: B(), name: '   ', emoji: '🎀' }).error, 'bad_name'));
+  check('anything that is not an emoji: refused', () => {
+    ['', 'x', 'A', '1', '12', ':)', '<b>', '=1+1', '🔥x', 'hi🔥', '#', '©', '™', '❤', '🔥'.repeat(9), ' '].forEach((e) =>
+      assert.strictEqual(h.call({ action: 'profile', initData: B(), name: 'Ben', emoji: e }).error, 'bad_emoji', JSON.stringify(e)));
+  });
+  check('any emoji they type is fine: skin tones, flags, keycaps, joined ones', () => {
+    const g2 = makeGas(CODE, { members: { 900: 'member' } }); g2.ctx.setup(); const U = () => initData({ id: 900, first_name: 'U' });
+    ['💩', '👍🏽', '🇸🇬', '1️⃣', '👩‍🍳', '❤️', '🧑🏻‍🎄', '🫶'].forEach((e) => assert.ok(g2.call({ action: 'profile', initData: U(), name: 'U', emoji: e }).ok, e));
+  });
+  check('the same emoji typed slightly differently still counts as taken', () => {
+    assert.ok(h.call({ action: 'profile', initData: B(), name: 'Ben', emoji: '❤️' }).ok);
+    assert.strictEqual(h.call({ action: 'profile', initData: A(), name: 'Ann', emoji: '❤️' }).error, 'emoji_taken');
+    assert.strictEqual(h.call({ action: 'profile', initData: A(), name: 'Ann', emoji: '❤\uFE0F\uFE0F' }).error, 'emoji_taken');
+    assert.ok(h.call({ action: 'profile', initData: B(), name: 'Ben', emoji: '🐸' }).ok);
+  });
+  check('a name that looks like a formula is stored as text', () => { h.call({ action: 'profile', initData: C(), name: '=IMPORTXML("x")', emoji: '🐙' }); assert.ok(h.sheets.Promoters.rows[3][5].startsWith("'=")); });
+  check('changing your own emoji is fine (it is not "taken" by yourself)', () => { assert.ok(h.call({ action: 'profile', initData: B(), name: 'Ben', emoji: '🎀' }).ok); });
+  check('no sales yet: the bot has posted nothing', () => assert.deepStrictEqual(h.tg.posts, []));
+  check('engagements alone never post', () => { h.call({ action: 'sync', initData: A(), events: [{ id: id(), kind: 'eng', delta: 1, source: 'mall' }] }); assert.deepStrictEqual(h.tg.posts, []); });
+  check('first sale: the bot posts a list with one line and the seller\'s emoji', () => {
+    sale(A, 'Sonos Arc Ultra', 'White');
+    assert.strictEqual(chat().length, 1); const t = chat()[0].split('\n');
+    assert.match(t[0], /^🎄 LANDMARK ORCHARD POP-UP/); assert.match(t[1], /^🛍️ 1 item sold · \w{3} \d{1,2} \w{3}$/);
+    assert.strictEqual(t[2], ''); assert.strictEqual(t[3], '1. Arc Ultra White 🔥');
+  });
+  check('second sale by someone else: list grows, old list deleted, only the newest is left', () => {
+    sale(B, 'Sonos Roam 2', 'Black');
+    assert.strictEqual(chat().length, 1); assert.strictEqual(h.tg.deletes.length, 1);
+    assert.deepStrictEqual(chat()[0].split('\n').slice(3), ['1. Arc Ultra White 🔥', '2. Roam 2 Black 🎀']);
+    assert.match(chat()[0], /2 items sold/);
+  });
+  check('a basket of 3 in one go posts once, not three times', () => {
+    const before = h.tg.posts.length, b = 'bk';
+    h.call({ action: 'sync', initData: C(), events: [
+      { id: id(), kind: 'sale', delta: 1, product: 'Bowers & Wilkins Px8 S2', colour: 'Warm Stone', batch: b },
+      { id: id(), kind: 'sale', delta: 1, product: 'Marshall Emberton III', colour: 'Cream', batch: b },
+      { id: id(), kind: 'sale', delta: 1, product: 'Sonos Era 300', colour: '', batch: b }] });
+    assert.strictEqual(h.tg.posts.length, before + 1);
+    assert.deepStrictEqual(chat()[0].split('\n').slice(5), ['3. Px8 S2 Warm Stone 🐙', '4. Emberton III Cream 🐙', '5. Era 300 🐙']);
+  });
+  check('a sale taken back (−1) drops that line and renumbers', () => {
+    sale(B, 'Sonos Roam 2', 'Black', -1);
+    const l = chat()[0].split('\n').slice(3); assert.strictEqual(l.length, 4); assert.strictEqual(l[1], '2. Px8 S2 Warm Stone 🐙'); assert.match(chat()[0], /4 items sold/);
+  });
+  check('a −1 removes the seller\'s own item, never someone else\'s identical one', () => {
+    sale(A, 'Sonos Era 300', ''); sale(A, 'Sonos Era 300', '', -1);
+    assert.ok(chat()[0].includes('Era 300 🐙')); assert.ok(!chat()[0].includes('Era 300 🔥'));
+  });
+  check('changing emoji updates the lines already in the list', () => {
+    h.call({ action: 'profile', initData: A(), name: 'Ann', emoji: '🦊' });
+    assert.ok(chat()[0].includes('1. Arc Ultra White 🦊')); assert.strictEqual(chat().length, 1);
+  });
+  check('sales rows use the name they chose', () => assert.strictEqual(h.sheets.Sales.rows.at(-1)[3], 'Ann'));
+  check('no prices or customer details in the posted list', () => assert.ok(!/\$|SGD|\d+\.\d\d|@/.test(chat()[0])));
+  check('Telegram down: the sale is still saved, the old list stays, next sale catches up', () => {
+    const n = h.sheets.Sales.rows.length, keep = chat()[0];
+    h.tg.down = true; const r2 = sale(B, 'Sonos Roam 2', 'Olive'); h.tg.down = false;
+    assert.ok(r2.ok); assert.strictEqual(h.sheets.Sales.rows.length, n + 1); assert.strictEqual(chat()[0], keep);
+    sale(B, 'Sonos Era 100', 'Black');
+    assert.strictEqual(chat().length, 1); assert.ok(chat()[0].includes('Roam 2 Olive 🎀')); assert.ok(chat()[0].includes('Era 100 Black 🎀'));
+  });
+  check('all sales taken back: the list is removed', () => {
+    const t = h.call({ action: 'init', initData: A() });
+    t.sold.forEach((s) => { for (let k = 0; k < s.n; k++) sale(A, s.product, s.colour, -1); });
+    ['B', 'C'].forEach((w) => { const f = w === 'B' ? B : C; const r3 = h.call({ action: 'init', initData: f() }); r3.sold.forEach((s) => { for (let k = 0; k < s.n; k++) sale(f, s.product, s.colour, -1); }); });
+    assert.deepStrictEqual(chat(), []);
+  });
+  check('a new day starts a new list and leaves yesterday\'s alone', () => {
+    sale(A, 'Sonos Arc Ultra', 'Black'); const keep = h.tg.chat[0].message_id;
+    h.props.LIST_MSG = JSON.stringify({ date: '2026-12-01', ids: [keep] });
+    sale(A, 'Sonos Arc Ultra', 'Black');
+    assert.strictEqual(chat().length, 2); assert.ok(!h.tg.deletes.includes(keep));
+  });
+  check('a long day is split across messages under Telegram\'s size limit', () => {
+    const ev = []; for (let i = 0; i < 160; i++) ev.push({ id: id(), kind: 'sale', delta: 1, product: 'Bowers & Wilkins Px7 S3', colour: 'Canvas White' });
+    h.call({ action: 'sync', initData: A(), events: ev });
+    const mine = h.tg.chat.slice(1).map((m) => m.text); assert.ok(mine.length >= 2); mine.forEach((m) => assert.ok(m.length <= 4096));
+    assert.ok(mine.at(-1).includes('162. Px7 S3 Canvas White 🦊'));
+  });
+  check('no crashes logged (only the expected "Telegram down" note)', () => assert.deepStrictEqual(h.errors.map(String), ['sales list not posted: Too Many Requests']));
+}
+
 console.log('Backend setup errors');
 check('no BOT_TOKEN in Script Properties: "not set up"', () => { const g2 = makeGas(CODE, { props: { BOT_TOKEN: '' }, members: { 111: 'member' } }); assert.strictEqual(g2.call({ action: 'init', initData: initData(ann) }).error, 'not_configured'); });
 check('no GROUP_ID: nobody gets in', () => { const g3 = makeGas(CODE, { props: { GROUP_ID: '' }, members: { 111: 'member' } }); assert.strictEqual(g3.call({ action: 'init', initData: initData(ann) }).error, 'not_member'); });

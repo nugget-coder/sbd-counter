@@ -10,6 +10,8 @@ function makeGas(codePath, opts = {}) {
   const members = Object.assign({}, opts.members || {});
   const props = Object.assign({ BOT_TOKEN: TOKEN, GROUP_ID: GROUP }, opts.props || {});
   const stats = { fetches: 0, inserted: 0 };
+  // what the bot did in the group: chat = the messages still there, posts/deletes = every call
+  const tgChat = { chat: [], posts: [], deletes: [], nextId: 100, down: false };
   const sheets = {};
   function makeSheet(name) {
     const rows = [];
@@ -40,7 +42,7 @@ function makeGas(codePath, opts = {}) {
   const ctx = {
     console: { log: console.log, warn: console.warn, error: (e) => errors.push(e) },   // the backend logs crashes; tests read them
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = String(v); } }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
@@ -48,18 +50,30 @@ function makeGas(codePath, opts = {}) {
       computeHmacSha256Signature: (v, k) => bytes(crypto.createHmac('sha256', Buffer.from(k.map((x) => x & 255))).update(Buffer.from(v.map((x) => x & 255))).digest()),
       formatDate: (d, tz, f) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d); const g = (t) => p.find((x) => x.type === t).value; return f.replace('yyyy', g('year')).replace('MM', g('month')).replace('dd', g('day')).replace('HH', g('hour')).replace('mm', g('minute')).replace('ss', g('second')); }
     },
-    UrlFetchApp: { fetch: (url) => {
+    UrlFetchApp: { fetch: (url, o) => {
       stats.fetches++;
+      if (/\/(sendMessage|deleteMessage)$/.test(url)) return botCall(url, o);
       const id = /user_id=(\d+)/.exec(url)[1], chat = decodeURIComponent(/chat_id=([^&]+)/.exec(url)[1]);
       const st = chat === props.GROUP_ID ? (members[id] || 'left') : 'left';
       return { getContentText: () => JSON.stringify({ ok: true, result: { status: st } }) };
-    } },
+    }, fetchAll: (reqs) => reqs.map((q) => { stats.fetches++; return botCall(q.url, q); }) },
     ContentService: { createTextOutput: (s) => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 'json' } }
   };
+  function botCall(url, o) {
+    const b = JSON.parse(o.payload), reply = (j) => ({ getContentText: () => JSON.stringify(j) });
+    if (tgChat.down) return reply({ ok: false, description: 'Too Many Requests' });
+    if (b.chat_id !== props.GROUP_ID) return reply({ ok: false, description: 'chat not found' });
+    if (url.endsWith('/sendMessage')) {
+      const m = { message_id: tgChat.nextId++, text: b.text }; tgChat.chat.push(m); tgChat.posts.push(m);
+      return reply({ ok: true, result: { message_id: m.message_id } });
+    }
+    tgChat.deletes.push(b.message_id); tgChat.chat = tgChat.chat.filter((m) => m.message_id !== b.message_id);
+    return reply({ ok: true, result: true });
+  }
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(codePath, 'utf8'), ctx);
   const call = (body) => JSON.parse(ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).s);
-  return { ctx, sheets, cache, stats, members, props, call, errors };
+  return { ctx, sheets, cache, stats, members, props, call, errors, tg: tgChat };
 }
 
 /** Launch data exactly as Telegram builds and signs it. */

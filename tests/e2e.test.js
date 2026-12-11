@@ -13,7 +13,8 @@ const ben = { id: 333, first_name: 'Ben', username: 'benny', photo_url: 'http://
 const out = { id: 222, first_name: 'Outsider' };
 
 let gas, apiHits = 0, apiMode = 'ok';   // 'ok' | 'down'
-function freshSheet() { gas = makeGas(CODE, { members: { 111: 'member', 333: 'member' } }); gas.ctx.setup(); }
+function freshSheet() { gas = makeGas(CODE, { members: { 111: 'member', 333: 'member', 555: 'member' } }); gas.ctx.setup(); }
+const EMO = { 111: '🔥', 333: '🎀' };   // the emoji each test promoter picks the first time
 
 // app files (like Vercel) and the backend (like Apps Script) on two different ports, so the cross-site request is real
 const files = http.createServer((req, res) => {
@@ -57,12 +58,15 @@ async function open({ user = ann, apiUrl, width = 390, height = 844, keepStorage
       HapticFeedback: { impactOccurred: __rec('haptic') } } };` }));
   await page.route(FILES + '/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.LO_CONFIG = { API_URL: ${JSON.stringify(apiUrl === undefined ? API + '/exec' : apiUrl)} };` }));
   await page.goto(FILES + '/');
-  page.ctx = ctx; return page;
+  page.ctx = ctx; page.emo = user && EMO[user.id]; return page;
 }
+/** Get Started; the first time, answer the two questions (keep the name, pick their emoji). */
 async function signIn(page) {
   await page.click('#go');
-  await page.waitForSelector('#count:not([hidden])', { timeout: 6000 });
+  await page.waitForSelector('#count:not([hidden]), #setup:not([hidden])', { timeout: 6000 });
+  if (await page.isVisible('#setup')) { await page.fill('#sEmoji', page.emo); await page.click('#sGo'); await page.waitForSelector('#count:not([hidden])'); }
 }
+const groupList = () => { const c = gas.tg.chat; return c.length ? c[c.length - 1].text.split('\n').slice(3) : []; };
 const num = (page, k) => page.$eval('#n-' + k, (x) => +x.textContent);
 const queued = (page) => page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('lo.v1.')); return k ? JSON.parse(localStorage.getItem(k)).queue.length : -1; });
 async function tab(page, name) { await page.click(`[data-tab="${name}"]`); await page.waitForSelector(`#v-${name === 'sold' ? 'sold' : name}:not([hidden])`); }
@@ -120,13 +124,64 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     await p.waitForSelector('#werr:not([hidden])'); assert.match(await p.textContent('#werr'), /Can’t connect/);
     apiMode = 'ok'; await signIn(p); await p.ctx.close();
   });
+  await check('until the new backend is pasted in, the app still lets promoters straight in (no questions)', async () => {
+    const p = await open({ user: { id: 555, first_name: 'Cy' } });
+    await p.route(API + '/exec', async (route) => {           // answers the way the previous Code.gs did
+      const res = await route.fetch(), j = await res.json(); delete j.taken; delete j.profile;
+      return route.fulfill({ response: res, body: JSON.stringify(j) });
+    });
+    await p.click('#go'); await p.waitForSelector('#count:not([hidden])'); assert.ok(await p.isHidden('#setup'));
+    assert.deepStrictEqual(p.errors, []); await p.ctx.close();
+  });
   freshSheet();
+  gas.call({ action: 'profile', initData: initData({ id: 555, first_name: 'Cy' }), name: 'Cy', emoji: '🐝' });   // someone already set up
   let A;
-  await check('promoter signs in: counter at 0 and 0; recorded in Promoters tab', async () => {
-    A = await open(); await signIn(A);
+  console.log('Name and emoji (first time only)');
+  await check('after Get Started, a first-timer gets the two questions; name filled in from Telegram', async () => {
+    A = await open(); await A.click('#go'); await A.waitForSelector('#setup:not([hidden])');
+    assert.ok(await A.isHidden('#count')); assert.ok(await A.isHidden('#welcome'));
+    assert.strictEqual(await A.inputValue('#sName'), 'Ann');
+    assert.strictEqual(await A.inputValue('#sEmoji'), '');
+    assert.ok(await A.isDisabled('#sGo'), 'Let\'s go should wait for an emoji');
+  });
+  await check('emojis other promoters have are listed as taken', async () => { assert.match(await A.textContent('#sTaken'), /Already taken\s*🐝/); });
+  await check('letters or numbers are refused with a hint', async () => {
+    await A.fill('#sEmoji', 'ok'); assert.strictEqual(await A.inputValue('#sEmoji'), ''); assert.match(await A.textContent('#sHint'), /Emoji only/); assert.ok(await A.isDisabled('#sGo'));
+    await A.fill('#sEmoji', '=1+1'); assert.strictEqual(await A.inputValue('#sEmoji'), '');
+  });
+  await check('typing a taken emoji: told it is taken, Let\'s go stays off', async () => {
+    await A.fill('#sEmoji', '🐝'); assert.match(await A.textContent('#sHint'), /already has 🐝/); assert.ok(await A.isDisabled('#sGo'));
+  });
+  await check('typing a second emoji replaces the first (one each)', async () => {
+    await A.fill('#sEmoji', '🐝🎄'); assert.strictEqual(await A.inputValue('#sEmoji'), '🎄'); assert.ok(await A.isHidden('#sHint'));
+  });
+  await check('the preview shows how their sales will look in the group', async () => {
+    assert.strictEqual(await A.textContent('#sPrev'), '1. Arc Ultra White 🎄'); assert.ok(await A.isEnabled('#sGo'));
+  });
+  await check('an empty name blocks Let\'s go', async () => {
+    await A.fill('#sName', '   '); assert.ok(await A.isDisabled('#sGo')); await A.fill('#sName', 'Ann');
+  });
+  await check('while the questions are open, Telegram\'s swipe-to-close is off', async () => {
+    assert.ok((await A.evaluate(() => window.__tg.calls)).includes('swipes-off'));
+  });
+  await check('someone grabs the same emoji first: clear message, it fades, pick again', async () => {
+    gas.call({ action: 'profile', initData: initData(ben), name: 'Ben', emoji: '🎄' });
+    await A.click('#sGo'); await A.waitForSelector('#serr:not([hidden])');
+    assert.match(await A.textContent('#serr'), /Someone just took that emoji/);
+    assert.strictEqual(await A.inputValue('#sEmoji'), ''); assert.match(await A.textContent('#sTaken'), /🎄/); assert.ok(await A.isDisabled('#sGo'));
+    assert.ok(await A.isVisible('#setup'));
+    gas.call({ action: 'profile', initData: initData(ben), name: 'Ben', emoji: '🎀' });   // Ben settles on his usual one
+  });
+  await check('Let\'s go: saved to the Promoters tab, straight into the counter at 0 and 0', async () => {
+    await A.fill('#sEmoji', '🔥'); await A.click('#sGo'); await A.waitForSelector('#count:not([hidden])');
+    assert.ok(await A.isHidden('#setup'));
+    const me = rows('Promoters').find((r) => r[0] === '111'); assert.strictEqual(me[5], 'Ann'); assert.strictEqual(me[6], '🔥');
     assert.strictEqual(await num(A, 'eng'), 0); assert.strictEqual(await num(A, 'sales'), 0);
+    const c = await A.evaluate(() => window.__tg.calls.filter((x) => x.startsWith('swipes'))); assert.strictEqual(c[c.length - 1], 'swipes-on');
+  });
+  await check('promoter recorded once in the Promoters tab, with their Telegram name', async () => {
     assert.ok(await A.isDisabled('[data-undo="eng"]')); assert.ok(await A.isDisabled('[data-undo="sales"]'));
-    assert.strictEqual(rows('Promoters').length, 1); assert.strictEqual(rows('Promoters')[0][1], 'Ann Tan');
+    assert.strictEqual(rows('Promoters').filter((r) => r[0] === '111').length, 1); assert.strictEqual(rows('Promoters').find((r) => r[0] === '111')[1], 'Ann Tan');
   });
 
   console.log('Engagements');
@@ -239,6 +294,14 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     await until(async () => (await queued(A)) === 0, 6000, 'queue to empty');
     assert.strictEqual(await num(A, 'sales'), sum('Sales')); assert.strictEqual(await num(A, 'eng'), sum('Engagements'));
   });
+  await check('the bot\'s list in the group matches the basket, one line per item with 🔥, newest list only', async () => {
+    const lines = groupList();
+    assert.strictEqual(lines.length, await num(A, 'sales')); assert.strictEqual(gas.tg.chat.length, 1);
+    lines.forEach((l, i) => assert.match(l, new RegExp('^' + (i + 1) + '\\. .+ 🔥$')));
+    const items = lines.map((l) => l.replace(/^\d+\. /, '')).sort();
+    assert.deepStrictEqual(items, ['Amp Black 🔥', 'Era 300 Black 🔥', 'Era 300 Black 🔥', 'Era 300 White 🔥', 'Stanmore IV Cream 🔥']);
+    assert.strictEqual(lines[lines.length - 1], '5. Stanmore IV Cream 🔥', 'newest sale last');
+  });
 
   console.log('Weak signal, retries and reopening');
   await check('offline: taps still count on screen, wait on the phone, then save exactly once', async () => {
@@ -311,12 +374,26 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     gas.sheets.Sales.rows.push(['10:00:00', '2026-12-01', '111', 'Ann Tan', 1, 'Sonos', 'Sonos Era 100', 'Black', '', 'past-1']);
     await A.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
     await A.waitForTimeout(800); await tab(A, 'me');
-    assert.match(await A.textContent('.mewho'), /Ann Tan/); assert.match(await A.textContent('.mewho'), /@ann_t/); assert.strictEqual((await A.textContent('.ava')).trim(), 'AT');
+    assert.strictEqual(await A.textContent('.mewho b'), 'Ann'); assert.match(await A.textContent('.mewho'), /@ann_t/); assert.strictEqual((await A.textContent('.ava')).trim(), 'A');
+    assert.strictEqual(await A.textContent('.aemo'), '🔥');
     const stats = await A.$$eval('.mestat', (l) => l.map((x) => x.querySelector('.ml').textContent + '=' + x.querySelector('b').textContent));
     assert.deepStrictEqual(stats, ['Engagements=' + sum('Engagements', (r) => r[2] === '111'), 'Items sold=' + sum('Sales', (r) => r[2] === '111')]);
     assert.ok(sum('Sales', (r) => r[2] === '111') > await num(A, 'sales'), 'includes an earlier day');
   });
   await check('hours row stays hidden until the schedule is linked', async () => { assert.strictEqual(await A.$$eval('.mestat', (l) => l.length), 2); });
+  await check('Change name or emoji: Cancel changes nothing', async () => {
+    await A.click('#meEdit'); await A.waitForSelector('#setup:not([hidden])');
+    assert.strictEqual(await A.inputValue('#sName'), 'Ann'); assert.strictEqual(await A.inputValue('#sEmoji'), '🔥');
+    assert.match(await A.textContent('#sTaken'), /🎀/, 'Ben\'s emoji is listed as taken'); assert.doesNotMatch(await A.textContent('#sTaken'), /🔥/, 'your own is not "taken"');
+    await A.click('#sBack'); await A.waitForSelector('#v-me:not([hidden])'); assert.strictEqual(rows('Promoters').find((r) => r[0] === '111')[6], '🔥');
+  });
+  await check('Change name or emoji: saved, Profile updates, and the group list re-posts with the new emoji', async () => {
+    await A.click('#meEdit'); await A.fill('#sName', 'Annie'); await A.fill('#sEmoji', '🧑🏽‍🎄'); await A.click('#sGo');
+    await A.waitForSelector('#v-me:not([hidden])'); await A.waitForSelector('#setup', { state: 'hidden' });
+    assert.strictEqual(await A.textContent('.mewho b'), 'Annie'); assert.strictEqual(await A.textContent('.aemo'), '🧑🏽‍🎄');
+    const me = rows('Promoters').find((r) => r[0] === '111'); assert.strictEqual(me[5], 'Annie'); assert.strictEqual(me[6], '🧑🏽‍🎄');
+    assert.ok(groupList().every((l) => l.endsWith('🧑🏽‍🎄'))); assert.strictEqual(gas.tg.chat.length, 1);
+  });
 
   console.log('Guide');
   await check('poster and both floorplan pictures load', async () => {
@@ -355,6 +432,16 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     });
   }
   function window_h(h) { return h; }
+  await check('small phone 320×568: the questions fit, nothing sideways, Let\'s go reachable', async () => {
+    const p = await open({ user: { id: 555, first_name: 'Cy' }, width: 320, height: 568 });
+    gas.sheets.Promoters.rows.find((r) => r[0] === '555')[6] = '';                // Cy is new again
+    await p.click('#go'); await p.waitForSelector('#setup:not([hidden])');
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await p.fill('#sEmoji', '🚀');
+    const b = await p.$eval('#sGo', (x) => x.getBoundingClientRect()); assert.ok(b.bottom <= 568 && b.right <= 320);
+    const g = await p.$eval('.erow', (x) => x.getBoundingClientRect()); assert.ok(g.right <= 320);
+    await p.click('#sGo'); await p.waitForSelector('#count:not([hidden])'); await p.ctx.close();
+  });
 
   await browser.close(); files.close(); api.close();
   console.log(`\nEnd-to-end: ${passed} passed, ${failed.length} failed`);
