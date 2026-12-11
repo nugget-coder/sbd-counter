@@ -142,6 +142,7 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     assert.ok(await A.isHidden('#count')); assert.ok(await A.isHidden('#welcome'));
     assert.strictEqual(await A.inputValue('#sName'), 'Ann');
     assert.strictEqual(await A.inputValue('#sEmoji'), '');
+    assert.strictEqual(await A.textContent('#sPrev'), '1. Arc Ultra White', 'no "…" before an emoji is typed');
     assert.ok(await A.isDisabled('#sGo'), 'Let\'s go should wait for an emoji');
   });
   await check('no list of taken emojis on screen (kept short)', async () => { assert.strictEqual(await A.$('#sTaken'), null); assert.ok(!(await A.textContent('#setup')).includes('🐝')); });

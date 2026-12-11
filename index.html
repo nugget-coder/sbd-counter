@@ -725,7 +725,7 @@ h1 span{display:block;white-space:nowrap}
     const clash = takenNow();
     if (clash) { $('sHint').textContent = `${setupPick} is taken. Try another.`; $('sHint').hidden = false; }
     $('sEmoji').classList.toggle('ok', !!setupPick && !clash);
-    $('sPrev').textContent = '1. Arc Ultra White ' + (setupPick && !clash ? setupPick : '…');
+    $('sPrev').textContent = '1. Arc Ultra White' + (setupPick && !clash ? ' ' + setupPick : '');
     $('sGo').disabled = !($('sName').value.trim() && setupPick && !clash);
   }
   // keep just one emoji: the newest one typed replaces the old; letters and numbers are refused with a hint
