@@ -22,7 +22,7 @@ from a member of the promoter group, or it is refused.
 ## Name, emoji and the list in the group
 
 The first time a promoter taps Get Started, the app asks two things: the name to show, and an emoji they type
-themselves (one per promoter; the app shows which are taken). Both are saved on the Promoters tab and can be
+themselves (one per promoter; a taken one is refused with a short note). Both are saved on the Promoters tab and can be
 changed from Profile.
 
 Whenever the items sold change, the bot posts today's list to the promoter group, one line per item with the seller's

@@ -144,16 +144,19 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     assert.strictEqual(await A.inputValue('#sEmoji'), '');
     assert.ok(await A.isDisabled('#sGo'), 'Let\'s go should wait for an emoji');
   });
-  await check('emojis other promoters have are listed as taken', async () => { assert.match(await A.textContent('#sTaken'), /Already taken\s*🐝/); });
+  await check('no list of taken emojis on screen (kept short)', async () => { assert.strictEqual(await A.$('#sTaken'), null); assert.ok(!(await A.textContent('#setup')).includes('🐝')); });
   await check('letters or numbers are refused with a hint', async () => {
     await A.fill('#sEmoji', 'ok'); assert.strictEqual(await A.inputValue('#sEmoji'), ''); assert.match(await A.textContent('#sHint'), /Emoji only/); assert.ok(await A.isDisabled('#sGo'));
     await A.fill('#sEmoji', '=1+1'); assert.strictEqual(await A.inputValue('#sEmoji'), '');
   });
   await check('typing a taken emoji: told it is taken, Let\'s go stays off', async () => {
-    await A.fill('#sEmoji', '🐝'); assert.match(await A.textContent('#sHint'), /already has 🐝/); assert.ok(await A.isDisabled('#sGo'));
+    await A.fill('#sEmoji', '🐝'); assert.match(await A.textContent('#sHint'), /🐝 is taken/); assert.ok(await A.isDisabled('#sGo'));
   });
   await check('typing a second emoji replaces the first (one each)', async () => {
     await A.fill('#sEmoji', '🐝🎄'); assert.strictEqual(await A.inputValue('#sEmoji'), '🎄'); assert.ok(await A.isHidden('#sHint'));
+  });
+  await check('same beige as the counter screen', async () => {
+    assert.strictEqual(await A.$eval('#setup', (x) => getComputedStyle(x).backgroundColor), 'rgb(243, 239, 231)');
   });
   await check('the preview shows how their sales will look in the group', async () => {
     assert.strictEqual(await A.textContent('#sPrev'), '1. Arc Ultra White 🎄'); assert.ok(await A.isEnabled('#sGo'));
@@ -168,7 +171,8 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     gas.call({ action: 'profile', initData: initData(ben), name: 'Ben', emoji: '🎄' });
     await A.click('#sGo'); await A.waitForSelector('#serr:not([hidden])');
     assert.match(await A.textContent('#serr'), /Someone just took that emoji/);
-    assert.strictEqual(await A.inputValue('#sEmoji'), ''); assert.match(await A.textContent('#sTaken'), /🎄/); assert.ok(await A.isDisabled('#sGo'));
+    assert.strictEqual(await A.inputValue('#sEmoji'), ''); assert.ok(await A.isDisabled('#sGo'));
+    await A.fill('#sEmoji', '🎄'); assert.match(await A.textContent('#sHint'), /🎄 is taken/); assert.ok(await A.isDisabled('#sGo'));
     assert.ok(await A.isVisible('#setup'));
     gas.call({ action: 'profile', initData: initData(ben), name: 'Ben', emoji: '🎀' });   // Ben settles on his usual one
   });
@@ -384,7 +388,8 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
   await check('Change name or emoji: Cancel changes nothing', async () => {
     await A.click('#meEdit'); await A.waitForSelector('#setup:not([hidden])');
     assert.strictEqual(await A.inputValue('#sName'), 'Ann'); assert.strictEqual(await A.inputValue('#sEmoji'), '🔥');
-    assert.match(await A.textContent('#sTaken'), /🎀/, 'Ben\'s emoji is listed as taken'); assert.doesNotMatch(await A.textContent('#sTaken'), /🔥/, 'your own is not "taken"');
+    assert.ok(await A.isEnabled('#sGo'), 'your own emoji is not "taken"');
+    await A.fill('#sEmoji', '🎀'); assert.match(await A.textContent('#sHint'), /🎀 is taken/); assert.ok(await A.isDisabled('#sGo'));
     await A.click('#sBack'); await A.waitForSelector('#v-me:not([hidden])'); assert.strictEqual(rows('Promoters').find((r) => r[0] === '111')[6], '🔥');
   });
   await check('Change name or emoji: saved, Profile updates, and the group list re-posts with the new emoji', async () => {
