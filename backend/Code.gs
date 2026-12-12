@@ -484,3 +484,33 @@ function announceApp() {
   if (!(r && r.ok)) throw new Error('Telegram said: ' + (r && r.description));
   console.log('Posted to the group.');
 }
+
+// ---------------------------------------------------------------- troubleshooting
+
+/**
+ * Checks why the sales list might not reach the group, without posting anything.
+ * Run it from the editor (choose checkGroup in the function menu, press Run) and read the Execution log.
+ */
+function checkGroup() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('BOT_TOKEN'), group = props.getProperty('GROUP_ID');
+  if (!token) return console.log('❌ BOT_TOKEN is missing from Script Properties.');
+  if (!group) return console.log('❌ GROUP_ID is missing from Script Properties.');
+  var me = tgCall_(token, 'getMe', {});
+  if (!(me && me.ok)) return console.log('❌ The bot token does not work: ' + (me && me.description));
+  console.log('Bot: @' + me.result.username);
+  var chat = tgCall_(token, 'getChat', { chat_id: group });
+  if (!(chat && chat.ok)) return console.log('❌ Telegram cannot find GROUP_ID ' + group + ': ' + (chat && chat.description) +
+    (chat && chat.parameters && chat.parameters.migrate_to_chat_id ? '\n   → The group was upgraded. Set GROUP_ID to ' + chat.parameters.migrate_to_chat_id : ''));
+  var c = chat.result, perms = c.permissions || {};
+  console.log('Group: "' + c.title + '" (' + c.type + (c.is_forum ? ', with topics' : '') + ')');
+  var mem = tgCall_(token, 'getChatMember', { chat_id: group, user_id: me.result.id });
+  var st = mem && mem.ok ? mem.result : {};
+  console.log('Bot in the group: ' + (st.status || 'unknown'));
+  var canSend = st.status === 'administrator' || st.status === 'creator' ||
+    (st.status === 'restricted' ? st.can_send_messages : (st.status === 'member' && perms.can_send_messages !== false));
+  console.log(canSend ? '✅ The bot is allowed to send messages here.'
+    : '❌ The bot is NOT allowed to send messages. Make Robert an admin of the group, or let members send messages.');
+  var date = sgDate_(), items = salesListToday_(date), last = props.getProperty('LIST_MSG') || '(none yet)';
+  console.log('Sales on today\'s list: ' + items.length + ' | last list the bot posted: ' + last);
+}
