@@ -102,18 +102,17 @@ h1 span{display:block;white-space:nowrap}
 .plst h3{margin:14px 4px 6px;font:800 13px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
 .plst h3:first-child{margin-top:4px}
 .pgrp{background:var(--white);border-radius:16px;overflow:hidden}
-.prow2{display:flex;align-items:center;gap:12px;padding:11px 14px;min-height:58px}
+.plst h4{margin:0;padding:10px 14px 2px;font:700 11px 'Archivo',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#A39A8C}
+.pgrp h4+.prow2{border-top:0}
+.prow2{padding:9px 14px 10px}
 .prow2+.prow2{border-top:1px solid #F4F1EC}
-.prow2 .pn{flex:1;min-width:0}
-.prow2 .pn b{display:block;font-weight:600;font-size:15px;color:var(--ink);line-height:1.25}
-.prow2 .pn small{display:block;font-size:12px;color:#8C8478;margin-top:2px}
-.prow2 .pp{flex:none;text-align:right}
-.prow2 .pp b{display:block;font:800 17px 'Archivo',sans-serif;color:var(--ink)}
-.prow2 .pp s{font-size:12px;color:#8C8478}
-.prow2 .pp .off{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:#fff;background:#B4432F;border-radius:6px;padding:1px 5px}
-.prow2 .pp .vch{display:block;font-size:11px;font-weight:600;color:#3F6B4E;margin-top:2px}
-.prow2.none .pp b{font-weight:600;font-size:15px;color:#5C5348}
-.prow2.none .pp small{display:block;font-size:11px;color:#8C8478}
+.prow2 .pn{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.prow2 .pn b{min-width:0;font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
+.prow2 .pn strong{flex:none;font:800 16px 'Archivo',sans-serif;color:var(--night)}
+.prow2 .pn strong i{font:500 11px 'Archivo',sans-serif;font-style:normal;color:#8C8478;margin-right:5px}
+.prow2 p{margin:3px 0 0;font-size:12.5px;color:#8C8478;line-height:1.4}
+.prow2 p span{white-space:nowrap}
+.prow2.none .pn strong{font-weight:600;font-size:14px;color:#8C8478}
 .pmsg{padding:40px 20px;text-align:center;color:#8C8478;font-size:14px}
 /* Floating glass tab bar with a liquid lens that follows the thumb */
 .tabs{position:absolute;left:18px;right:18px;bottom:var(--tabgap);z-index:4;height:66px;padding:6px;display:grid;grid-template-columns:repeat(4,1fr);border-radius:999px;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -873,14 +872,19 @@ h1 span{display:block;white-space:nowrap}
     const rows = PRICES.filter((r) => (prBrand === 'All' || r[0] === prBrand) && words.every((w) => (r[0] + ' ' + r[1] + ' ' + r[2]).toLowerCase().includes(w)));
     if (!rows.length) { box.innerHTML = '<p class="pmsg">No product matches that search.</p>'; return; }
     let html = '', brand = '';
+    let cat = '';
     rows.forEach((r) => {
-      const [b, cat, name, rrp, , vch, fin] = r;
-      if (b !== brand) { html += (brand ? '</div>' : '') + `<h3>${esc(b)}</h3><div class="pgrp">`; brand = b; }
+      const [b, c, name, rrp, direct, vch, fin] = r;
+      if (b !== brand) { html += (brand ? '</div>' : '') + `<h3>${esc(b)}</h3><div class="pgrp">`; brand = b; cat = ''; }
+      if (c !== cat) { html += `<h4>${esc(c)}</h4>`; cat = c; }
       const offer = fin != null && fin !== '' && Number(fin) < Number(rrp);
-      const pct = offer ? Math.round((1 - fin / rrp) * 1000) / 10 : 0;
-      html += offer
-        ? `<div class="prow2"><div class="pn"><b>${esc(name)}</b><small>${esc(cat)}</small></div><div class="pp"><b>${money(fin)}</b><s>${money(rrp)}</s><span class="off">−${pct}%</span>${Number(vch) > 0 ? `<span class="vch">incl. ${money(vch)} off</span>` : ''}</div></div>`
-        : `<div class="prow2 none"><div class="pn"><b>${esc(name)}</b><small>${esc(cat)}</small></div><div class="pp"><b>${money(rrp)}</b><small>No pop-up offer</small></div></div>`;
+      if (!offer) { html += `<div class="prow2 none"><div class="pn"><b>${esc(name)}</b><strong>${rrp == null ? '' : money(rrp)}</strong></div><p>No pop-up offer</p></div>`; return; }
+      const pct = (Math.round((1 - fin / rrp) * 1000) / 10).toFixed(1);
+      const bits = ['RRP ' + money(rrp)];
+      if (direct != null && Number(direct) !== Number(fin)) bits.push('Direct ' + money(direct));
+      if (Number(vch) > 0) bits.push('Voucher −' + money(vch));
+      bits.push(pct + '% off');
+      html += `<div class="prow2"><div class="pn"><b>${esc(name)}</b><strong><i>Final</i>${money(fin)}</strong></div><p>${bits.map((x) => `<span>${x}</span>`).join(' · ')}</p></div>`;
     });
     box.innerHTML = html + '</div>';
   }
