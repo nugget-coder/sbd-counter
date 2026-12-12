@@ -413,3 +413,25 @@ function setup() {
   var blank = ss.getSheetByName('Sheet1');
   if (blank && ss.getSheets().length > 1 && blank.getLastRow() === 0) ss.deleteSheet(blank);
 }
+
+// ---------------------------------------------------------------- one-off announcement
+
+/**
+ * Posts one message from the bot to the promoter group, with a button that opens Robert.
+ * Run it by hand from the editor (choose announceApp in the function menu, press Run). It posts each time you run it.
+ */
+function announceApp() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('BOT_TOKEN'), group = props.getProperty('GROUP_ID');
+  if (!token || !group) throw new Error('Add BOT_TOKEN and GROUP_ID in Project Settings > Script Properties first.');
+  var text = '🎄 The Landmark Orchard pop-up counter is live!\n\n' +
+    'Use it to log every engagement and sale:\n' +
+    '1. Tap "Open the counter" below, or open a chat with @sbd_robert_bot\n' +
+    '2. Tap the app button to open it\n' +
+    '3. The first time, enter your name and pick an emoji\n\n' +
+    'Every sale you add shows up in this group with your emoji. 🛍️';
+  var r = tgCall_(token, 'sendMessage', { chat_id: group, text: text,
+    reply_markup: { inline_keyboard: [[{ text: 'Open the counter', url: 'https://t.me/sbd_robert_bot' }]] } });
+  if (!(r && r.ok)) throw new Error('Telegram said: ' + (r && r.description));
+  console.log('Posted to the group.');
+}
