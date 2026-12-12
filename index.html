@@ -102,11 +102,16 @@ h1 span{display:block;white-space:nowrap}
 .plst h3{margin:14px 4px 6px;font:800 13px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
 .plst h3:first-child{margin-top:4px}
 .pgrp{background:var(--white);border-radius:16px;overflow:hidden}
-.plst h4{margin:0;padding:10px 14px 2px;font:700 11px 'Archivo',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#A39A8C}
+.plst h4{margin:0;padding:9px 14px 7px;background:#F7F4EF;border-top:1px solid #EEE9E1;border-bottom:1px solid #EEE9E1;font:700 11px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
+.pgrp h4:first-child{border-top:0}
 .pgrp h4+.prow2{border-top:0}
-.prow2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px}
+.prow2{display:flex;align-items:center;gap:12px;padding:8px 14px}
 .prow2+.prow2{border-top:1px solid #F4F1EC}
-.prow2 b{min-width:0;font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
+.prow2 .pim{flex:none;display:flex;width:56px;height:48px;align-items:center;justify-content:center}
+.prow2 .pim img{width:48px;height:48px;object-fit:contain;mix-blend-mode:multiply}
+.prow2 .pim.n2 img{width:36px;height:36px}.prow2 .pim.n2 img+img{margin-left:-14px}
+.prow2 .pim.n3 img{width:30px;height:30px}.prow2 .pim.n3 img+img{margin-left:-12px}
+.prow2 b{flex:1;min-width:0;font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
 .prow2 strong{flex:none;font:800 16px 'Archivo',sans-serif;color:var(--night)}
 .pmsg{padding:40px 20px;text-align:center;color:#8C8478;font-size:14px}
 /* Floating glass tab bar with a liquid lens that follows the thumb */
@@ -586,7 +591,7 @@ h1 span{display:block;white-space:nowrap}
     rec({ kind: 'sale', delta: -1, product: r.s.name, colour: r.s.colour }); return r;
   }
   let THUMBS = {};
-  fetch('thumbs.json').then((r) => r.json()).then((j) => { THUMBS = j; renderBasket(); }).catch(() => {});
+  fetch('thumbs.json').then((r) => r.json()).then((j) => { THUMBS = j; renderBasket(); if (PRICES && PRICES.length) renderPrices(); }).catch(() => {});
   function thumb(x) {
     const src = THUMBS[x.name + '|' + x.colour] || THUMBS[Object.keys(THUMBS).find((k) => k.startsWith(x.name + '|'))];
     return src ? `<img class="bthumb" src="${src}" alt="">` : '<span class="bthumb"></span>';
@@ -859,6 +864,23 @@ h1 span{display:block;white-space:nowrap}
     prBrand = b.dataset.brand; $('prBrands').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); renderPrices(); haptic('light');
   });
   $('prSearch').addEventListener('input', () => renderPrices());
+  // Product photos for the Prices tab, from thumbs.json (the store's photos). Bundles show each part.
+  const PALIAS = { 'Move Gen 2': 'Move 2', 'Sub 3': 'Sub (Gen 3)', 'Beam': 'Beam (Gen 2)', 'In-Ceiling 6"': '6" In-Ceiling Speakers (Pair)',
+    'In-Ceiling 8"': '8" In-Ceiling Speakers (Pair)', 'Outdoor Speakers': 'Outdoor Speaker (Pair)', 'In-Wall Speakers': 'In-Wall Speakers (Pair)',
+    'Motif II TWS ANC': 'Motif II ANC', 'Sub 200': 'Heston Sub 200', 'Pi8 McLaren': 'Pi8 McLaren Edition',
+    'Px8 S2 McLaren': 'Px8 S2 McLaren Edition', 'Zeppelin Pro': 'Zeppelin Pro Edition' };
+  function priceThumbs(brand, name) {
+    let n = name.replace(/\s*\((EOL|New)\)$/i, '').trim(), parts;
+    const two = / (Duo|Bundle)$/.exec(n);
+    if (two) { n = n.slice(0, two.index); parts = [n, n]; }
+    else parts = n.split(' + ').map((x) => x.replace(/^2 /, ''));
+    const used = {};
+    return parts.slice(0, 3).map((x) => {
+      const keys = Object.keys(THUMBS).filter((k) => k.startsWith(brand + ' ' + (PALIAS[x] || x) + '|'));
+      const i = used[x] = (used[x] == null ? 0 : used[x] + 1);
+      return THUMBS[keys[i % (keys.length || 1)]];
+    }).filter(Boolean);
+  }
   function renderPrices(msg) {
     const box = $('prList');
     if (msg) { box.innerHTML = `<p class="pmsg">${esc(msg)}</p>`; return; }
@@ -874,7 +896,8 @@ h1 span{display:block;white-space:nowrap}
       if (c !== cat) { html += `<h4>${esc(c)}</h4>`; cat = c; }
       const offer = fin != null && fin !== '' && Number(fin) < Number(rrp);
       const price = offer ? fin : rrp;
-      html += `<div class="prow2"><b>${esc(name)}</b><strong>${price == null ? '' : money(price)}</strong></div>`;
+      const ims = priceThumbs(b, name);
+      html += `<div class="prow2"><span class="pim n${ims.length}">${ims.map((u) => `<img src="${u}" alt="">`).join('')}</span><b>${esc(name)}</b><strong>${price == null ? '' : money(price)}</strong></div>`;
     });
     box.innerHTML = html + '</div>';
   }
