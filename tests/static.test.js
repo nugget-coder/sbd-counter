@@ -32,9 +32,9 @@ check('no customer personal data fields in the app or sheet tabs', () => {
   const gs = fs.readFileSync(path.join(ROOT, 'backend/Code.gs'), 'utf8');
   assert.ok(!/phone|email address|nric|passport|address/i.test(gs.match(/var TABS = \{[\s\S]*?\};/)[0]));
 });
-check('no prices or commission in the app', () => assert.ok(!/\$\s?\d{2,}|commission|S\$/i.test(html.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\$\{/g, ''))));
+check('no prices or commission in the app\'s code (prices come from the sheet, after sign-in)', () => assert.ok(!/\$\s?\d{2,}|commission|S\$/i.test(html.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\$\{/g, ''))));
 check('page weight is reasonable for a phone on mall Wi-Fi (< 1.2 MB before photos are cached)', () => {
-  const files = ['index.html', 'config.js', 'mailroom.js', 'thumbs.json', 'landmark-bg.jpg', 'popup-poster.jpg', 'floor-a.jpg', 'floor-b.jpg'];
+  const files = ['index.html', 'config.js', 'thumbs.json', 'landmark-bg.jpg'];
   const kb = files.reduce((a, f) => a + fs.statSync(path.join(ROOT, f)).size, 0) / 1024;
   console.log('      total ' + Math.round(kb) + ' KB'); assert.ok(kb < 1200);
 });

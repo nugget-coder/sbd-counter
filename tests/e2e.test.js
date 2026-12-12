@@ -85,7 +85,7 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
     const refs = [...html.matchAll(/(?:src|href)="([^"#:]+?)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('http') && !u.includes('$'));
     ['thumbs.json'].forEach((x) => refs.push(x));
     for (const u of new Set(refs)) assert.ok(fs.existsSync(path.join(ROOT, u)), 'missing ' + u);
-    assert.ok(refs.length >= 7, 'only found: ' + refs.join(', '));
+    assert.ok(refs.length >= 3, 'only found: ' + refs.join(', '));
   });
   await check('page loads with no script errors; welcome screen and Get Started showing', async () => {
     const p = await open(); await p.waitForTimeout(400);
@@ -102,7 +102,7 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
   await check('the app\'s own script also passes a strict syntax check', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     const js = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n');
-    new (require('vm').Script)(js); new (require('vm').Script)(fs.readFileSync(path.join(ROOT, 'mailroom.js'), 'utf8'));
+    new (require('vm').Script)(js);
   });
 
   console.log('Sign-in and access');
@@ -440,24 +440,33 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
     assert.ok(groupList().every((l) => l.endsWith('🧑🏽‍🎄'))); assert.strictEqual(gas.tg.chat.length, 1);
   });
 
-  console.log('Guide');
-  await check('poster and both floorplan pictures load', async () => {
-    await tab(A, 'guide');
-    await until(() => A.$$eval('#v-guide img', (l) => l.length === 3 && l.every((i) => i.complete && i.naturalWidth > 0)), 6000, 'images');
+  console.log('Prices');
+  await check('Prices tab: no Prices tab in the sheet yet, says so (no crash)', async () => {
+    await tab(A, 'price');
+    await A.waitForFunction(() => /No prices in the sheet yet/.test(document.getElementById('prList').textContent), null, { timeout: 6000 });
   });
-  await check('Santa\'s Mailroom 3D model loads, and the slider turns it', async () => {
-    await A.waitForSelector('#m3dStage.on canvas', { timeout: 15000 });
-    await A.$eval('#m3dStage', (x) => x.scrollIntoView());
-    await A.waitForTimeout(300);
-    const shot1 = await (await A.$('#m3dStage')).screenshot();
-    await A.$eval('#m3dTurn', (x) => { x.value = 120; x.dispatchEvent(new Event('input')); });
-    await A.waitForTimeout(300);
-    const shot2 = await (await A.$('#m3dStage')).screenshot();
-    assert.ok(shot1.length > 5000, 'model area looks empty');
-    assert.ok(!shot1.equals(shot2), 'picture did not change');
+  await check('Prices tab shows the sheet\'s list: pop-up price, RRP crossed out, % off, voucher, and "no offer" rows', async () => {
+    const sh = gas.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('Prices');   // made-up prices, for the test only
+    sh.rows.push(['Brand', 'Category', 'Product', 'RRP', 'Pop-up price', 'Voucher', 'Final price'],
+      ['Sonos', 'Single unit', 'Test Speaker One', 500, 450, 50, 400], ['Sonos', 'Single unit', 'Test Speaker Two', 300, '', '', ''],
+      ['Marshall', 'TWS', 'Test Buds', 200, 180, 0, 180], ['Bowers & Wilkins', 'Headphones', 'Test Cans', 1000, 900, 0, 900]);
+    await tab(A, 'home'); await tab(A, 'price');                        // opening the tab again fetches the list
+    await A.waitForSelector('#prList .prow2', { timeout: 6000 });
+    const rowsShown = await A.$$eval('#prList .prow2', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    assert.strictEqual(rowsShown.length, 4);
+    assert.match(rowsShown[0], /Test Speaker One.*\$400.*\$500.*−20%.*incl\. \$50 off/);
+    assert.match(rowsShown[1], /Test Speaker Two.*\$300.*No pop-up offer/);
+    assert.deepStrictEqual(await A.$$eval('#prList h3', (l) => l.map((x) => x.textContent)), ['Sonos', 'Marshall', 'Bowers & Wilkins']);
+  });
+  await check('search and brand buttons narrow the list', async () => {
+    await A.fill('#prSearch', 'buds'); assert.deepStrictEqual(await A.$$eval('#prList .pn b', (l) => l.map((x) => x.textContent)), ['Test Buds']);
+    await A.fill('#prSearch', 'nothing like this'); assert.match(await A.textContent('#prList'), /No product matches/);
+    await A.fill('#prSearch', ''); await A.click('#prBrands [data-brand="Bowers & Wilkins"]');
+    assert.deepStrictEqual(await A.$$eval('#prList .pn b', (l) => l.map((x) => x.textContent)), ['Test Cans']);
+    await A.click('#prBrands [data-brand="All"]');
   });
   await check('tab bar: all four tabs open the right screen', async () => {
-    for (const t of ['home', 'sold', 'guide', 'me']) { await tab(A, t); const vis = await A.$$eval('.view', (l) => l.filter((v) => !v.hidden).map((v) => v.id)); assert.deepStrictEqual(vis, ['v-' + t]); }
+    for (const t of ['home', 'sold', 'price', 'me']) { await tab(A, t); const vis = await A.$$eval('.view', (l) => l.filter((v) => !v.hidden).map((v) => v.id)); assert.deepStrictEqual(vis, ['v-' + t]); }
   });
   await check('no script errors during the whole session', async () => { assert.deepStrictEqual(A.errors, [], A.errors.join(' | ')); });
   await A.ctx.close();

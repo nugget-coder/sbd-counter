@@ -20,6 +20,9 @@
  *                stations the visitor went to (1 when ticked; on a -1 row, -1 under the same stations it cancels)
  *   Sales        one row per item: +1, or -1 when a promoter removes it in the Basket
  *   Summary      live totals (formulas), per day and per promoter, and per product
+ *   Prices       the pop-up price list, typed in by the team: Brand, Category, Product, RRP, Pop-up price,
+ *                Voucher, Final price. A blank Final price means no pop-up offer. The app's Prices tab shows it to
+ *                signed-in promoters only (prices are never in the app's own code, which is public).
  *
  * Sales list in the group
  *   Each time the items sold change, the bot posts today's list to the promoter group, one line per item with
@@ -72,6 +75,7 @@ function handle_(req) {
   var user = verifyInitData_(String(req.initData || ''), token);
   if (!user) return { ok: false, error: 'not_verified' };
   if (!isMember_(user.id, token, props.getProperty('GROUP_ID'))) return { ok: false, error: 'not_member' };
+  if (req.action === 'prices') return { ok: true, prices: prices_() };
 
   var who = { id: String(user.id), tgName: tgName_(user), username: user.username || '' };
   var team = promoters_();
@@ -344,6 +348,19 @@ function tgCall_(token, method, body) {
 }
 
 // ---------------------------------------------------------------- reading
+
+/** The Prices tab as rows of [brand, category, product, RRP, pop-up price, voucher, final]; numbers or null. */
+function prices_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Prices');
+  if (!sh || sh.getLastRow() < 2) return [];
+  var num = function (v) {
+    if (v === '' || v == null) return null;
+    var n = Number(String(v).replace(/[$,\s]/g, '')); return isFinite(n) ? n : null;
+  };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues()
+    .filter(function (r) { return String(r[0]).trim() && String(r[2]).trim(); })
+    .map(function (r) { return [String(r[0]).trim(), String(r[1]).trim(), String(r[2]).trim(), num(r[3]), num(r[4]), num(r[5]), num(r[6])]; });
+}
 
 /** This promoter's totals for today, sent back to the app after every sync. */
 function today_(who, team) {

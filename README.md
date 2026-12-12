@@ -2,9 +2,9 @@
 
 Telegram Mini App for the TC Acoustic Christmas Pop-Up at Landmark Orchard (12–27 Dec).
 Promoters count engagements (and where people heard about the pop-up), record items sold, fix mistakes in the Basket,
-see the floorplan and Santa's Mailroom, and see their own totals. Opened from the bot @sbd_robert_bot.
+look up pop-up prices, and see their own totals. Opened from the bot @sbd_robert_bot.
 
-- `index.html`, `config.js`, `mailroom.js`, images, `thumbs.json`: the app (static, hosted on Vercel).
+- `index.html`, `config.js`, `landmark-bg.jpg`, `thumbs.json`: the app (static, hosted on Vercel).
 - `backend/Code.gs`: the backend. It lives in the Google Sheet "Landmark Pop-up Data" (Extensions > Apps Script).
 - `tests/`: backend, static and end-to-end checks. Not deployed (see `.vercelignore`).
 
@@ -37,6 +37,15 @@ stations (Christmas Gifts, Sonos, Santa's Mail Room, Marshall / Bowers & Wilkins
 taps Done, or taps Skip if the visitor went to none (the engagement still counts); closing the box counts nothing. Each engagement row gets a 1 under every ticked station (Engagements
 columns I to L, added by the backend on older sheets). Taking an engagement back with − writes -1 under the same
 stations, and Undo puts them back, so each column's total is always the number of visitors counted at that station.
+
+## Prices tab
+
+The Prices tab shows the pop-up price list with a search box and brand buttons. Prices are never in the app's code
+(this repository is public): they live in a **Prices** tab in the sheet, and the backend sends them only to signed-in
+members of the promoter group. Columns: Brand, Category, Product, RRP, Pop-up price, Voucher, Final price. Leave
+Final price blank for items with no pop-up offer. The app shows Final price, RRP crossed out, the % off (worked out
+from the two) and "incl. $X off" when there is a voucher. Edit the tab any time; promoters see changes the next time
+they open Prices.
 
 ## How saving works
 Each tap is an event with its own ID, queued on the phone until the backend confirms it. A weak signal never loses a tap,

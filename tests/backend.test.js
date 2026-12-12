@@ -225,6 +225,23 @@ console.log('Backend: which station they visited');
   check('no crashes logged', () => assert.deepStrictEqual(h.errors, []));
 }
 
+console.log('Backend: prices');
+{
+  const h = makeGas(CODE, { members: { 111: 'member' } }); h.ctx.setup();
+  check('no Prices tab yet: an empty list, no crash', () => { const r = h.call({ action: 'prices', initData: initData(ann) }); assert.ok(r.ok); assert.strictEqual(r.prices.length, 0); });
+  check('Prices tab: rows come back cleaned ($ and commas, blanks as no offer, empty rows skipped)', () => {
+    const sh = h.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('Prices');
+    sh.rows.push(['Brand', 'Category', 'Product', 'RRP', 'Pop-up price', 'Voucher', 'Final price'],
+      ['Sonos', 'Single unit', 'Arc Ultra', '$1,899', 1699, 50, 1649], ['Sonos', 'Single unit', 'Ace Ultra', 699, '', '', ''], ['', '', '', '', '', '', ''], ['Marshall', 'TWS', 'Minor IV', 199, 179, 0, 179]);
+    const r = h.call({ action: 'prices', initData: initData(ann) });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r.prices)), [['Sonos', 'Single unit', 'Arc Ultra', 1899, 1699, 50, 1649], ['Sonos', 'Single unit', 'Ace Ultra', 699, null, null, null], ['Marshall', 'TWS', 'Minor IV', 199, 179, 0, 179]]);
+  });
+  check('prices only for signed-in group members', () => {
+    assert.strictEqual(h.call({ action: 'prices', initData: '' }).error, 'not_verified');
+    assert.strictEqual(h.call({ action: 'prices', initData: initData({ id: 999, first_name: 'X' }) }).error, 'not_member');
+  });
+}
+
 console.log('Backend setup errors');
 check('no BOT_TOKEN in Script Properties: "not set up"', () => { const g2 = makeGas(CODE, { props: { BOT_TOKEN: '' }, members: { 111: 'member' } }); assert.strictEqual(g2.call({ action: 'init', initData: initData(ann) }).error, 'not_configured'); });
 check('no GROUP_ID: nobody gets in', () => { const g3 = makeGas(CODE, { props: { GROUP_ID: '' }, members: { 111: 'member' } }); assert.strictEqual(g3.call({ action: 'init', initData: initData(ann) }).error, 'not_member'); });

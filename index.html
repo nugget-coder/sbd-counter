@@ -93,6 +93,28 @@ h1 span{display:block;white-space:nowrap}
 .turn input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--night);border:3px solid var(--white);box-shadow:0 2px 8px rgba(13,26,43,.3)}
 .m3d .cap{margin:6px 0 0;text-align:center;font-size:12px;color:#8C8478}
 .ph{font-size:12px;color:#8A8276;text-align:center;margin-top:4px}
+/* Prices tab: pop-up prices, searchable, by brand */
+.prices{flex:1;min-height:0;display:flex;flex-direction:column}
+.prices .ptop{flex:none;padding:14px 0 2px;background:var(--ground)}
+.prices .search{background:var(--white)}
+.prices .brands{padding:10px 14px 8px}
+.plst{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px calc(var(--tabgap) + 84px)}
+.plst h3{margin:14px 4px 6px;font:800 13px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
+.plst h3:first-child{margin-top:4px}
+.pgrp{background:var(--white);border-radius:16px;overflow:hidden}
+.prow2{display:flex;align-items:center;gap:12px;padding:11px 14px;min-height:58px}
+.prow2+.prow2{border-top:1px solid #F4F1EC}
+.prow2 .pn{flex:1;min-width:0}
+.prow2 .pn b{display:block;font-weight:600;font-size:15px;color:var(--ink);line-height:1.25}
+.prow2 .pn small{display:block;font-size:12px;color:#8C8478;margin-top:2px}
+.prow2 .pp{flex:none;text-align:right}
+.prow2 .pp b{display:block;font:800 17px 'Archivo',sans-serif;color:var(--ink)}
+.prow2 .pp s{font-size:12px;color:#8C8478}
+.prow2 .pp .off{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;color:#fff;background:#B4432F;border-radius:6px;padding:1px 5px}
+.prow2 .pp .vch{display:block;font-size:11px;font-weight:600;color:#3F6B4E;margin-top:2px}
+.prow2.none .pp b{font-weight:600;font-size:15px;color:#5C5348}
+.prow2.none .pp small{display:block;font-size:11px;color:#8C8478}
+.pmsg{padding:40px 20px;text-align:center;color:#8C8478;font-size:14px}
 /* Floating glass tab bar with a liquid lens that follows the thumb */
 .tabs{position:absolute;left:18px;right:18px;bottom:var(--tabgap);z-index:4;height:66px;padding:6px;display:grid;grid-template-columns:repeat(4,1fr);border-radius:999px;touch-action:none;user-select:none;-webkit-user-select:none;
   background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.38));-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
@@ -170,7 +192,7 @@ h1 span{display:block;white-space:nowrap}
 .hop{animation:hop .45s cubic-bezier(.2,.9,.3,1.3)}
 @keyframes hop{30%{transform:translateY(-6px) scale(1.15)}}
 .appsheet{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:var(--night);overflow:hidden}
-.guide{touch-action:pan-y}
+.guide,.prices .plst{touch-action:pan-y}
 /* Sales picker: pinned near the top at a steady height, so the keyboard opening or closing never moves it.
    The keyboard only covers (and shortens) the bottom part. */
 .picker{position:absolute;inset:0;z-index:7;background:rgba(8,18,31,.38);display:flex;align-items:flex-start;justify-content:center;padding:14px 16px calc(14px + var(--kb,0px))}
@@ -329,25 +351,20 @@ h1 span{display:block;white-space:nowrap}
         <div class="strip" aria-hidden="true"></div>
         <div class="view" id="v-home"><main class="tiles" id="tiles"></main></div>
         <div class="view" id="v-sold" hidden><div class="basket" id="basket"></div></div>
-        <div class="view" id="v-guide" hidden>
-          <div class="guide">
-            <img class="hook" src="popup-poster.jpg" alt="TC Acoustic Christmas Pop-Up, 12 to 27 Dec at Landmark Orchard Level 1, formerly Wheelock Place. Save up to 25% on Sonos, Marshall and Bowers &amp; Wilkins. Enjoy festive gift wrapping, and redeem an exclusive ornament set with 2 or more items purchased, while stocks last.">
-            <h2>Floorplan</h2>
-            <div class="pic"><img src="floor-a.jpg" alt="Floor plan, first side: Christmas tree with gifts, green display cabinet with a Save up to 25% panel, Sonos poster, Sonos TV console and the Sonos house-shaped counter"></div>
-            <div class="pic"><img src="floor-b.jpg" alt="Floor plan, second side: Santa's Mailroom gift-wrap counter, red wall, drinks fridge, Marshall shelf and the Bowers &amp; Wilkins counter"></div>
-            <h2>Santa&rsquo;s Mailroom</h2>
-            <div class="m3d">
-              <div class="mstage" id="m3dStage" role="img" aria-label="3D model of Santa's Mailroom: striped red wall with a shelf of three frames, the red Santa's Mailroom counter with two black TC bags, a red six-drawer cabinet with a small Christmas tree, wrapping paper rolls in a basket and wrapped presents"></div>
-              <label class="turn"><input type="range" id="m3dTurn" min="-180" max="180" step="1" value="0" aria-label="Turn the model"></label>
-              <p class="cap">Slide to turn it round</p>
+        <div class="view" id="v-price" hidden>
+          <div class="prices">
+            <div class="ptop">
+              <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="prSearch" type="search" placeholder="Search a product" autocomplete="off" aria-label="Search prices"></label>
+              <div class="brands" id="prBrands" role="group" aria-label="Brand"></div>
             </div>
+            <div class="plst" id="prList" aria-live="polite"></div>
           </div>
         </div>
         <div class="view" id="v-me" hidden><div class="me" id="me"></div></div>
         <nav class="tabs" id="tabs" aria-label="Sections"><span class="lens" id="lens" aria-hidden="true"></span>
           <button type="button" data-tab="home" aria-label="Home" aria-current="page"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg></button>
           <button type="button" data-tab="sold" aria-label="Sold"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18l-1.6 10.2a2 2 0 0 1-2 1.8H6.6a2 2 0 0 1-2-1.8z"/><path d="M8 9l4-6 4 6"/><path d="M9 13v4M15 13v4"/></svg></button>
-          <button type="button" data-tab="guide" aria-label="Guide"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M8 7h8M8 11h6"/></svg></button>
+          <button type="button" data-tab="price" aria-label="Prices"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></button>
           <button type="button" data-tab="me" aria-label="Profile"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
         </nav>
         <div class="sheet" id="sheet" role="dialog" aria-labelledby="sheetTitle" hidden>
@@ -371,7 +388,6 @@ h1 span{display:block;white-space:nowrap}
 </div>
 
 <script src="config.js"></script>
-<script src="mailroom.js"></script>
 <script>
 'use strict';   // keeps the app's names private to the app
 {
@@ -838,6 +854,36 @@ h1 span{display:block;white-space:nowrap}
     if (k === 'other') otherNotes.pop();
     toast('−1 ' + label(k), () => engAdd(k, '', null, true));   // undo puts back the same stations
   });
+  // ---- Prices tab: the pop-up price list, searchable, filtered by brand.
+  // Rows: [brand, category, product, RRP, pop-up price before voucher, voucher, final]. No final = no pop-up offer.
+  let PRICES = null;                                 // from the sheet's Prices tab, after sign-in
+  let prBrand = 'All';
+  const money = (n) => '$' + Number(n).toLocaleString('en-SG');
+  $('prBrands').innerHTML = BRANDS.map((b) => `<button type="button" data-brand="${b}" aria-pressed="${b === 'All'}">${b === 'Bowers & Wilkins' ? 'B&amp;W' : b}</button>`).join('');
+  $('prBrands').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-brand]'); if (!b) return;
+    prBrand = b.dataset.brand; $('prBrands').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); renderPrices(); haptic('light');
+  });
+  $('prSearch').addEventListener('input', () => renderPrices());
+  function renderPrices(msg) {
+    const box = $('prList');
+    if (msg) { box.innerHTML = `<p class="pmsg">${esc(msg)}</p>`; return; }
+    if (!PRICES) { box.innerHTML = '<p class="pmsg">Loading prices…</p>'; return; }
+    const words = $('prSearch').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = PRICES.filter((r) => (prBrand === 'All' || r[0] === prBrand) && words.every((w) => (r[0] + ' ' + r[1] + ' ' + r[2]).toLowerCase().includes(w)));
+    if (!rows.length) { box.innerHTML = '<p class="pmsg">No product matches that search.</p>'; return; }
+    let html = '', brand = '';
+    rows.forEach((r) => {
+      const [b, cat, name, rrp, , vch, fin] = r;
+      if (b !== brand) { html += (brand ? '</div>' : '') + `<h3>${esc(b)}</h3><div class="pgrp">`; brand = b; }
+      const offer = fin != null && fin !== '' && Number(fin) < Number(rrp);
+      const pct = offer ? Math.round((1 - fin / rrp) * 1000) / 10 : 0;
+      html += offer
+        ? `<div class="prow2"><div class="pn"><b>${esc(name)}</b><small>${esc(cat)}</small></div><div class="pp"><b>${money(fin)}</b><s>${money(rrp)}</s><span class="off">−${pct}%</span>${Number(vch) > 0 ? `<span class="vch">incl. ${money(vch)} off</span>` : ''}</div></div>`
+        : `<div class="prow2 none"><div class="pn"><b>${esc(name)}</b><small>${esc(cat)}</small></div><div class="pp"><b>${money(rrp)}</b><small>No pop-up offer</small></div></div>`;
+    });
+    box.innerHTML = html + '</div>';
+  }
   // Tab bar: a glass lens rides on the open tab. Drag along the bar and it chases the thumb on a spring,
   // a little sticky near each icon, wobbling like water with a faint rainbow rim; release springs it onto the nearest tab
   // with one haptic tap.
@@ -881,9 +927,9 @@ h1 span{display:block;white-space:nowrap}
   function select(i, buzz) {
     cur = i; target = centre(i);
     btns.forEach((x, j) => { if (j === i) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-    ['home', 'sold', 'guide', 'me'].forEach((t) => { $('v-' + t).hidden = t !== btns[i].dataset.tab; });
+    ['home', 'sold', 'price', 'me'].forEach((t) => { $('v-' + t).hidden = t !== btns[i].dataset.tab; });
     if (btns[i].dataset.tab === 'me') renderMe();
-    if (btns[i].dataset.tab === 'guide' && window.MailroomModel) MailroomModel.mount($('m3dStage'), $('m3dTurn'));
+    if (btns[i].dataset.tab === 'price') loadPrices();
     closeSheet(); if (buzz) haptic('medium'); kick();
   }
   bar.addEventListener('pointerdown', (e) => { bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); dragging = true; target = e.clientX - geo().r.left; kick(); });
@@ -1020,6 +1066,23 @@ h1 span{display:block;white-space:nowrap}
     });
     if (!openKey) renderBasket();
     if (!$('v-me').hidden) renderMe();
+  }
+
+  // ---- prices: from the sheet's Prices tab, only for signed-in group members. Kept on the phone for when there's no signal.
+  const PKEY = KEY + '.prices';
+  let pricesAt = 0;
+  try { const c = JSON.parse(localStorage.getItem(PKEY)); if (Array.isArray(c)) PRICES = c; } catch (e) {}
+  function loadPrices() {
+    renderPrices(PRICES && !PRICES.length ? 'No prices in the sheet yet. Please tell your team lead.' : '');
+    if (PRICES && PRICES.length && Date.now() - pricesAt < 60000) return;   // checked in the last minute
+    api('prices').then((r) => {
+      if (r.ok && Array.isArray(r.prices)) {
+        PRICES = r.prices; pricesAt = Date.now();
+        try { localStorage.setItem(PKEY, JSON.stringify(PRICES)); } catch (e) {}
+        renderPrices(PRICES.length ? '' : 'No prices in the sheet yet. Please tell your team lead.');
+      } else if (r.error === 'not_member' || r.error === 'not_verified') lockOut(r.error);
+      else if (!PRICES) renderPrices(r.error === 'bad_action' ? 'Prices aren’t set up yet. Please tell your team lead.' : 'Can’t load prices right now. Try again in a moment.');
+    }).catch(() => { if (!PRICES) renderPrices('Can’t load prices. Check your signal and open this tab again.'); });
   }
 
   // ---- sign-in
