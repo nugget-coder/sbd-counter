@@ -158,7 +158,7 @@ h1 span{display:block;white-space:nowrap}
 .stn[aria-pressed="true"] .sl{font-weight:600;color:var(--ink)}
 .stn:focus-visible{outline:2px solid var(--night);outline-offset:2px;border-radius:8px}
 .stdone{display:block;width:calc(100% - 36px);margin:10px 18px 6px;height:48px;border:0;border-radius:14px;background:var(--night);color:#fff;font:700 16px 'Archivo',sans-serif;cursor:pointer}
-.stdone:disabled{opacity:.3;cursor:default}
+.stdone.skip{background:#F1EEE8;color:var(--ink)}
 .toast{position:absolute;left:16px;right:16px;bottom:calc(var(--tabgap) + 76px);z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--night);color:var(--white);border-radius:14px;padding:10px 10px 10px 16px;font-size:15px;font-weight:600;box-shadow:0 8px 24px rgba(8,18,31,.3)}
 .toast #toastText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast button{flex:none;border:0;border-radius:10px;background:var(--gold);color:var(--ink);font:800 14px 'Archivo',sans-serif;padding:8px 14px;cursor:pointer}
@@ -490,7 +490,7 @@ h1 span{display:block;white-space:nowrap}
     $('sheetTitle').textContent = 'Which station did they visit?';
     $('sheetBody').innerHTML = '<p class="shint">Tick all that apply</p><ul class="stns">' +
       STATIONS.map(([s, l], i) => `<li><button type="button" class="stn" data-stn="${s}" aria-pressed="false"><span class="sn">${i + 1}</span><span class="sl">${l}</span><span class="ck">${TICK}</span></button></li>`).join('') +
-      '</ul><button type="button" class="stdone" id="stDone" disabled>Done</button>';
+      '</ul><button type="button" class="stdone skip" id="stDone">Skip</button>';
     $('sheetBody').scrollTop = 0; haptic('light');
     try { document.activeElement && document.activeElement.blur(); } catch (e) {}
   }
@@ -820,14 +820,14 @@ h1 span{display:block;white-space:nowrap}
   $('sheetBody').addEventListener('click', (e) => {
     if (e.target.closest('.otherbox')) return;
     const st = e.target.closest('[data-stn]');
-    if (st) { st.setAttribute('aria-pressed', String(st.getAttribute('aria-pressed') !== 'true')); $('stDone').disabled = !ticked().length; haptic('light'); return; }
+    if (st) { st.setAttribute('aria-pressed', String(st.getAttribute('aria-pressed') !== 'true')); const any = ticked().length > 0; $('stDone').textContent = any ? 'Done' : 'Skip'; $('stDone').classList.toggle('skip', !any); haptic('light'); return; }
     if (e.target.closest('#stDone')) {
-      const list = ticked(); if (!list.length || !asked) return;
+      const list = ticked(); if (!asked) return;                        // none ticked: Skip still counts the engagement
       const { k, note } = asked; asked = null; closeSheet();
       if (k === 'other') otherNotes.push(note);
       engAdd(k, note, list);
       const what = k === 'other' ? 'Other · ' + note : label(k);
-      toast('+1 ' + what + ' · ' + list.length + (list.length === 1 ? ' station' : ' stations'), () => { if (k === 'other') otherNotes.pop(); engDel(k); });
+      toast('+1 ' + what + (list.length ? ' · ' + list.length + (list.length === 1 ? ' station' : ' stations') : ''), () => { if (k === 'other') otherNotes.pop(); engDel(k); });
       return;
     }
     const li = e.target.closest('[data-src]'); if (!li) return;

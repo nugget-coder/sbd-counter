@@ -33,8 +33,8 @@ admin of the group so it can delete its old list.
 ## Which station they visited
 
 After "How did they first hear about the pop-up?", the app asks "Which station did they visit?" with the four
-stations (Christmas Gifts, Sonos, Santa's Mail Room, Marshall / Bowers & Wilkins). The promoter ticks one or more and
-taps Done; closing the box counts nothing. Each engagement row gets a 1 under every ticked station (Engagements
+stations (Christmas Gifts, Sonos, Santa's Mail Room, Marshall / Bowers & Wilkins). The promoter ticks any that apply and
+taps Done, or taps Skip if the visitor went to none (the engagement still counts); closing the box counts nothing. Each engagement row gets a 1 under every ticked station (Engagements
 columns I to L, added by the backend on older sheets). Taking an engagement back with − writes -1 under the same
 stations, and Undo puts them back, so each column's total is always the number of visitors counted at that station.
 

@@ -200,19 +200,27 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
     await A.click('#toastUndo'); assert.strictEqual(await num(A, 'eng'), 0);
     await until(() => rows('Engagements').length === 2); assert.strictEqual(sum('Engagements'), 0);
   });
-  await check('after "how did they hear", it asks which stations: 4 choices, Done only once one is ticked', async () => {
+  await check('after "how did they hear", it asks which stations: 4 choices; the button says Skip until one is ticked, then Done', async () => {
     await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="walked"]');
     assert.strictEqual(await A.textContent('#sheetTitle'), 'Which station did they visit?');
     assert.deepStrictEqual(await A.$$eval('#sheetBody [data-stn] .sl', (l) => l.map((x) => x.textContent)), ['Christmas Gifts', 'Sonos', 'Santa’s Mail Room', 'Marshall / Bowers & Wilkins']);
-    assert.ok(await A.isDisabled('#stDone'));
-    await A.click('#sheetBody [data-stn="gifts"]'); assert.ok(!(await A.isDisabled('#stDone')));
-    await A.click('#sheetBody [data-stn="gifts"]'); assert.ok(await A.isDisabled('#stDone'));   // tap again to untick
+    assert.strictEqual(await A.textContent('#stDone'), 'Skip');
+    await A.click('#sheetBody [data-stn="gifts"]'); assert.strictEqual(await A.textContent('#stDone'), 'Done');
+    await A.click('#sheetBody [data-stn="gifts"]'); assert.strictEqual(await A.textContent('#stDone'), 'Skip');   // tap again to untick
     assert.strictEqual(await num(A, 'eng'), 0);                                               // nothing counted yet
   });
   await check('closing at the stations step counts nothing', async () => {
     const before = rows('Engagements').length;
     await A.click('#sheetClose'); assert.ok(await A.isHidden('#sheet')); assert.strictEqual(await num(A, 'eng'), 0);
     await A.waitForTimeout(700); assert.strictEqual(rows('Engagements').length, before);
+  });
+  await check('Skip (no station visited) still counts the engagement, with no stations', async () => {
+    await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="telegram"]'); await A.click('#stDone');
+    assert.strictEqual(await num(A, 'eng'), 1); assert.strictEqual(await A.textContent('#toastText'), '+1 Telegram');
+    await until(() => rows('Engagements').some((r) => r[5] === 'Telegram'));
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(rows('Engagements').find((r) => r[5] === 'Telegram').slice(8, 12))), ['', '', '', '']);
+    await A.click('#toastUndo'); assert.strictEqual(await num(A, 'eng'), 0);
+    await until(() => sum('Engagements', (r) => r[5] === 'Telegram') === 0);
   });
   await check('ticking 3 stations saves 1 under each of them in the sheet', async () => {
     await pickEngagement(A, 'walked', ['gifts', 'mailroom', 'mb']); assert.strictEqual(await num(A, 'eng'), 1);
