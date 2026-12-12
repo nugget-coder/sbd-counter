@@ -16,7 +16,8 @@
  * Tabs
  *   Promoters    one row per promoter: Telegram ID, name shown in Telegram, first and last seen,
  *                and the name and emoji they chose when they first opened the app
- *   Engagements  one row per tap: +1, or -1 when a promoter takes one back
+ *   Engagements  one row per tap: +1, or -1 when a promoter takes one back. The last four columns are the
+ *                stations the visitor went to (1 when ticked; on a -1 row, -1 under the same stations it cancels)
  *   Sales        one row per item: +1, or -1 when a promoter removes it in the Basket
  *   Summary      live totals (formulas), per day and per promoter, and per product
  *
@@ -34,10 +35,13 @@ var SOURCES = {
   influencer: 'An influencer', friend: 'Friend or family', walked: 'Just walked past', other: 'Other'
 };
 var BRANDS = ['Bowers & Wilkins', 'Marshall', 'Sonos'];
+// The four stations, in the order of the columns on Engagements (I to L)
+var STATIONS = [['gifts', 'Station 1: Christmas Gifts'], ['sonos', 'Station 2: Sonos'],
+  ['mailroom', "Station 3: Santa's Mail Room"], ['mb', 'Station 4: Marshall / Bowers & Wilkins']];
 var EVENT_START = '2026-12-12', EVENT_DAYS = 16;               // 12 to 27 Dec: "Day 1" to "Day 16" in the group list
 var TABS = {
   Promoters: ['Telegram ID', 'Name', 'Username', 'First seen', 'Last seen', 'Name in app', 'Emoji'],
-  Engagements: ['Time', 'Date', 'Telegram ID', 'Promoter', 'Change', 'Came from', 'Other (typed)', 'Event ID'],
+  Engagements: ['Time', 'Date', 'Telegram ID', 'Promoter', 'Change', 'Came from', 'Other (typed)', 'Event ID'].concat(STATIONS.map(function (x) { return x[1]; })),
   Sales: ['Time', 'Date', 'Telegram ID', 'Promoter', 'Change', 'Brand', 'Product', 'Colour', 'Batch ID', 'Event ID']
 };
 
@@ -130,7 +134,9 @@ function tgName_(u) { return clean_([u.first_name, u.last_name].filter(Boolean).
 
 // ---------------------------------------------------------------- writing
 
-/** events: [{ id, kind: 'eng'|'sale', delta: 1|-1, source, note, product, colour, batch }]
+/** events: [{ id, kind: 'eng'|'sale', delta: 1|-1, source, note, stations, restore, product, colour, batch }]
+ *  stations: the station keys ticked for a +1. A -1 takes the stations of that promoter's latest engagement from the
+ *  same source; a +1 with restore (the Undo after a -1) puts back the stations that -1 took. 
  *  Returns true when the items sold changed (so the group list needs posting again). */
 function applyEvents_(who, events) {
   if (!Array.isArray(events) || !events.length) return false;
@@ -149,7 +155,11 @@ function applyEvents_(who, events) {
         var src = SOURCES[ev.source] ? ev.source : null; if (!src) return;
         if (d < 0 && !((mine.sources[src] || 0) > 0)) return;
         mine.sources[src] = (mine.sources[src] || 0) + d;
-        engRows.push([time, date, who.id, who.name, d, SOURCES[src], src === 'other' ? clean_(ev.note, 80) : '', id]);
+        var st, live = mine.live[src] || (mine.live[src] = []);
+        if (d > 0) { st = ev.restore ? (mine.lastOff[src] || []) : stationKeys_(ev.stations); live.push(st); }
+        else { st = live.pop() || []; mine.lastOff[src] = st; }
+        engRows.push([time, date, who.id, who.name, d, SOURCES[src], src === 'other' ? clean_(ev.note, 80) : '', id]
+          .concat(STATIONS.map(function (x) { return st.indexOf(x[0]) >= 0 ? d : ''; })));
       } else if (ev.kind === 'sale') {
         var product = clean_(ev.product, 80), colour = clean_(ev.colour, 40);
         var brand = brandOf_(product); if (!brand) return;
@@ -164,6 +174,12 @@ function applyEvents_(who, events) {
     rememberIds_(engRows.map(function (r) { return r[7]; }).concat(saleRows.map(function (r) { return r[9]; })));
     return saleRows.length > 0;
   } finally { lock.releaseLock(); }
+}
+
+/** The station keys the app sent, cleaned: known keys only, each once. */
+function stationKeys_(list) {
+  if (!Array.isArray(list)) return [];
+  return STATIONS.map(function (x) { return x[0]; }).filter(function (k) { return list.indexOf(k) >= 0; });
 }
 
 function append_(tab, rows) {
@@ -345,11 +361,16 @@ function today_(who, team) {
 /** Today's numbers for one promoter, plus their totals for the whole pop-up (for the Profile tab). */
 function mineToday_(id, date) {
   var sources = {}, sold = {}, last = {}, totals = { eng: 0, sales: 0 };
+  var live = {}, lastOff = {};                                   // per source: stations of each engagement still counted, newest last
   rows_('Engagements').forEach(function (r) {
     if (String(r[2]) !== id) return;
     totals.eng += Number(r[4] || 0);
     if (day_(r[1]) !== date) return;
-    var k = keyOfSource_(r[5]); if (k) sources[k] = (sources[k] || 0) + Number(r[4] || 0);
+    var k = keyOfSource_(r[5]); if (!k) return;
+    var d = Number(r[4] || 0); sources[k] = (sources[k] || 0) + d;
+    var st = STATIONS.filter(function (x, i) { return r[8 + i] !== '' && r[8 + i] != null; }).map(function (x) { return x[0]; });
+    var stack = live[k] || (live[k] = []);
+    if (d > 0) stack.push(st); else if (d < 0) { stack.pop(); lastOff[k] = st; }
   });
   rows_('Sales').forEach(function (r, i) {
     if (String(r[2]) !== id) return;
@@ -359,7 +380,7 @@ function mineToday_(id, date) {
     if (Number(r[4]) > 0) last[k] = i;
   });
   var order = Object.keys(sold).sort(function (a, b) { return (last[b] || 0) - (last[a] || 0); });
-  return { sources: sources, sold: sold, order: order, totals: totals };
+  return { sources: sources, sold: sold, order: order, totals: totals, live: live, lastOff: lastOff };
 }
 
 function rows_(tab) {
@@ -382,7 +403,18 @@ function clean_(v, max) {
 function sheet_(name) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(name);
   if (!sh) { setup(); sh = ss.getSheetByName(name); }
+  if (name === 'Engagements') ensureStationCols_(sh);
   return sh;
+}
+/** Sheets made before the stations question have 8 columns on Engagements: add the 4 station columns (I to L). */
+var stationColsOk_ = false;                                     // checked once per request
+function ensureStationCols_(sh) {
+  if (stationColsOk_) return; stationColsOk_ = true;
+  var want = TABS.Engagements.length, have = sh.getMaxColumns();
+  if (have < want) sh.insertColumnsAfter(have, want - have);
+  var h = sh.getRange(1, 9, 1, STATIONS.length).getValues()[0];
+  if (h.some(function (x, i) { return x !== STATIONS[i][1]; }))
+    sh.getRange(1, 9, 1, STATIONS.length).setValues([STATIONS.map(function (x) { return x[1]; })]).setFontWeight('bold');
 }
 
 // ---------------------------------------------------------------- one-time setup

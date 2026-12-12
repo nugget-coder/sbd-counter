@@ -146,6 +146,19 @@ h1 span{display:block;white-space:nowrap}
 .orow button{flex:none;height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--night);color:var(--white);font:700 15px 'Archivo',sans-serif;cursor:pointer}
 .orow button:disabled{opacity:.3;cursor:default}
 .rows small{color:#7D766B;font-size:13px;font-weight:500}
+/* Which station did they visit? (pick one or more) */
+.shint{margin:0 18px 6px;font-size:14px;color:#7D766B}
+.stns{list-style:none;margin:0;padding:0 18px}
+.stns li+li{border-top:1px solid #F4F1EC}
+.stn{width:100%;display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 0;border:0;background:none;font:400 16px 'Archivo',sans-serif;color:#3A3631;text-align:left;cursor:pointer}
+.stn .sn{flex:none;width:28px;height:28px;border-radius:50%;background:#F1EEE8;color:var(--ink);font:700 13px/28px 'Archivo',sans-serif;text-align:center}
+.stn .sl{flex:1}
+.stn .ck{flex:none;width:26px;height:26px;border-radius:8px;border:1.5px solid #CFC7B9;display:flex;align-items:center;justify-content:center;color:transparent;transition:background .12s,border-color .12s}
+.stn[aria-pressed="true"] .ck{background:var(--night);border-color:var(--night);color:#fff}
+.stn[aria-pressed="true"] .sl{font-weight:600;color:var(--ink)}
+.stn:focus-visible{outline:2px solid var(--night);outline-offset:2px;border-radius:8px}
+.stdone{display:block;width:calc(100% - 36px);margin:10px 18px 6px;height:48px;border:0;border-radius:14px;background:var(--night);color:#fff;font:700 16px 'Archivo',sans-serif;cursor:pointer}
+.stdone:disabled{opacity:.3;cursor:default}
 .toast{position:absolute;left:16px;right:16px;bottom:calc(var(--tabgap) + 76px);z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--night);color:var(--white);border-radius:14px;padding:10px 10px 10px 16px;font-size:15px;font-weight:600;box-shadow:0 8px 24px rgba(8,18,31,.3)}
 .toast #toastText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast button{flex:none;border:0;border-radius:10px;background:var(--gold);color:var(--ink);font:800 14px 'Archivo',sans-serif;padding:8px 14px;cursor:pointer}
@@ -468,6 +481,23 @@ h1 span{display:block;white-space:nowrap}
     return true;
   }
   const label = (k) => (SOURCES.find((x) => x[0] === k) || [k, k])[1];
+  // The four stations of the pop-up. After "How did they first hear", the promoter ticks every station the visitor went to.
+  const STATIONS = [['gifts', 'Christmas Gifts'], ['sonos', 'Sonos'], ['mailroom', 'Santa’s Mail Room'], ['mb', 'Marshall / Bowers & Wilkins']];
+  const TICK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  let asked = null;                                  // { k, note } waiting for the stations answer
+  function askStations(k, note) {
+    asked = { k, note: note || '' };
+    $('sheetTitle').textContent = 'Which station did they visit?';
+    $('sheetBody').innerHTML = '<p class="shint">Tick all that apply</p><ul class="stns">' +
+      STATIONS.map(([s, l], i) => `<li><button type="button" class="stn" data-stn="${s}" aria-pressed="false"><span class="sn">${i + 1}</span><span class="sl">${l}</span><span class="ck">${TICK}</span></button></li>`).join('') +
+      '</ul><button type="button" class="stdone" id="stDone" disabled>Done</button>';
+    $('sheetBody').scrollTop = 0; haptic('light');
+    try { document.activeElement && document.activeElement.blur(); } catch (e) {}
+  }
+  const ticked = () => [...$('sheetBody').querySelectorAll('.stn[aria-pressed="true"]')].map((b) => b.dataset.stn);
+  // counting an engagement (the live app also saves it to the sheet)
+  function engAdd(k, note, stations, restore) { engTap(1, k, note, stations, restore); }
+  function engDel(k) { engTap(-1, k); }
   function openSheet(d) {
     const used = SOURCES.filter((x) => (src[x[0]] || 0) > 0);
     if (d < 0 && !used.length) return;
@@ -781,8 +811,7 @@ h1 span{display:block;white-space:nowrap}
     inp.addEventListener('input', () => { btn.disabled = !inp.value.trim(); });
     $('otherForm').addEventListener('submit', (e) => {
       e.preventDefault(); const note = inp.value.trim(); if (!note) return;
-      otherNotes.push(note); closeSheet(); engTap(1, 'other', note);
-      toast('+1 Other · ' + note, () => { otherNotes.pop(); engTap(-1, 'other'); });
+      askStations('other', note);
     });
     setTimeout(() => { try { inp.focus(); } catch (e) {} }, 30);
     setTimeout(() => { $('sheetBody').scrollTop = $('sheetBody').scrollHeight; }, 320);
@@ -790,12 +819,24 @@ h1 span{display:block;white-space:nowrap}
   }
   $('sheetBody').addEventListener('click', (e) => {
     if (e.target.closest('.otherbox')) return;
+    const st = e.target.closest('[data-stn]');
+    if (st) { st.setAttribute('aria-pressed', String(st.getAttribute('aria-pressed') !== 'true')); $('stDone').disabled = !ticked().length; haptic('light'); return; }
+    if (e.target.closest('#stDone')) {
+      const list = ticked(); if (!list.length || !asked) return;
+      const { k, note } = asked; asked = null; closeSheet();
+      if (k === 'other') otherNotes.push(note);
+      engAdd(k, note, list);
+      const what = k === 'other' ? 'Other · ' + note : label(k);
+      toast('+1 ' + what + ' · ' + list.length + (list.length === 1 ? ' station' : ' stations'), () => { if (k === 'other') otherNotes.pop(); engDel(k); });
+      return;
+    }
     const li = e.target.closest('[data-src]'); if (!li) return;
     const k = li.dataset.src, d = mode;
     if (k === 'other' && d > 0) return openOther(li);
-    closeSheet(); engTap(d, k);
-    if (k === 'other' && d < 0) otherNotes.pop();
-    toast((d > 0 ? '+1 ' : '−1 ') + label(k), () => engTap(-d, k));
+    if (d > 0) return askStations(k);
+    closeSheet(); engDel(k);
+    if (k === 'other') otherNotes.pop();
+    toast('−1 ' + label(k), () => engAdd(k, '', null, true));   // undo puts back the same stations
   });
   // Tab bar: a glass lens rides on the open tab. Drag along the bar and it chases the thumb on a spring,
   // a little sticky near each icon, wobbling like water with a faint rainbow rim; release springs it onto the nearest tab
@@ -916,8 +957,14 @@ h1 span{display:block;white-space:nowrap}
   function pendingSales() { return queue.reduce((a, e) => e.kind === 'sale' ? a + e.delta : a, 0); }
   function whole(k) { return Math.max(0, (totals[k] || 0) + (k === 'eng' ? pendingEng() : pendingSales())); }
 
-  function engTap(d, k, note) {
-    if (bump('eng', d, k)) rec({ kind: 'eng', delta: d, source: k, note: note || '' });
+  // stations: the ones ticked for a +1. A -1 sends none: the sheet takes them off the engagement it cancels.
+  // restore: a +1 that undoes a -1, so the sheet puts back the stations that -1 took off.
+  function engTap(d, k, note, stations, restore) {
+    if (!bump('eng', d, k)) return;
+    const ev = { kind: 'eng', delta: d, source: k, note: note || '' };
+    if (d > 0 && Array.isArray(stations)) ev.stations = stations;
+    if (d > 0 && restore) ev.restore = true;
+    rec(ev);
   }
   function rec(ev) {
     ev.id = uid(); queue.push(ev); persist(); flushSoon(400);

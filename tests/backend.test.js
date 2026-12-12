@@ -171,6 +171,60 @@ console.log('Name, emoji and the sales list in the group');
   check('no crashes logged (only the expected "Telegram down" note)', () => assert.deepStrictEqual(h.errors.map(String), ['sales list not posted: Too Many Requests']));
 }
 
+console.log('Backend: which station they visited');
+{
+  const h = makeGas(CODE, { members: { 111: 'member' } });
+  h.ctx.setup();
+  const E = () => h.sheets.Engagements.rows;
+  const st = (row) => row.slice(8, 12);
+  const sync = (events) => h.call({ action: 'sync', initData: initData(ann), events });
+  check('Engagements has the four station columns, in order', () => assert.deepStrictEqual(E()[0].slice(8), ['Station 1: Christmas Gifts', 'Station 2: Sonos', "Station 3: Santa's Mail Room", 'Station 4: Marshall / Bowers & Wilkins']));
+  check('a +1 marks each ticked station with 1, the rest left blank', () => {
+    sync([{ id: id(), kind: 'eng', delta: 1, source: 'walked', stations: ['sonos', 'gifts'] }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), [1, 1, '', '']);
+  });
+  check('all four, one, and unknown keys ignored', () => {
+    sync([{ id: id(), kind: 'eng', delta: 1, source: 'mall', stations: ['gifts', 'sonos', 'mailroom', 'mb'] },
+          { id: id(), kind: 'eng', delta: 1, source: 'walked', stations: ['mb', 'mb', 'hack', '=X'] }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-2)))), [1, 1, 1, 1]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), ['', '', '', 1]);
+  });
+  check('a -1 cancels the stations of that source\'s latest engagement', () => {
+    sync([{ id: id(), kind: 'eng', delta: -1, source: 'walked' }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), ['', '', '', -1]);
+    sync([{ id: id(), kind: 'eng', delta: -1, source: 'walked' }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), [-1, -1, '', '']);
+  });
+  check('Undo after a -1 puts the same stations back (same batch and next batch)', () => {
+    sync([{ id: id(), kind: 'eng', delta: -1, source: 'mall' }]);
+    sync([{ id: id(), kind: 'eng', delta: 1, source: 'mall', restore: true }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), [1, 1, 1, 1]);
+    sync([{ id: id(), kind: 'eng', delta: -1, source: 'mall' }, { id: id(), kind: 'eng', delta: 1, source: 'mall', restore: true }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(st(E().at(-1)))), [1, 1, 1, 1]);
+  });
+  check('station totals add up to what is still counted', () => {
+    const tot = [0, 0, 0, 0]; E().slice(1).forEach((r) => st(r).forEach((v, i) => { tot[i] += Number(v || 0); }));
+    assert.deepStrictEqual(tot, [1, 1, 1, 1]);   // only the "mall" engagement is left, with all four
+  });
+  check('an older sheet with 8 columns gets the station columns added, rows kept', () => {
+    const o = makeGas(CODE, { members: { 111: 'member' } }); o.ctx.setup();
+    const sh = o.sheets.Engagements; sh.rows[0] = sh.rows[0].slice(0, 8); sh.maxc = 8;
+    sh.rows.push(['09:00:00', '2026-12-12', '111', 'Ann Tan', 1, 'Email', '', 'old-x']);
+    o.ctx.stationColsOk_ = false;
+    const r = o.call({ action: 'sync', initData: initData(ann), events: [{ id: 'new-1', kind: 'eng', delta: 1, source: 'email', stations: ['mailroom'] }] });
+    assert.ok(r.ok); assert.strictEqual(sh.maxc, 12); assert.strictEqual(sh.rows[0][8], 'Station 1: Christmas Gifts');
+    assert.strictEqual(sh.rows[1][7], 'old-x'); assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.rows.at(-1).slice(8))), ['', '', 1, '']);
+  });
+  check('an older engagement (no stations) taken back: -1 with no stations', () => {
+    const o = makeGas(CODE, { members: { 111: 'member' } }); o.ctx.setup();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date());
+    o.sheets.Engagements.rows.push(['09:00:00', today, '111', 'Ann Tan', 1, 'Email', '', 'old-y']);
+    const r = o.call({ action: 'sync', initData: initData(ann), events: [{ id: 'n-2', kind: 'eng', delta: -1, source: 'email' }] });
+    assert.strictEqual(r.counts.eng, 0); assert.deepStrictEqual(JSON.parse(JSON.stringify(o.sheets.Engagements.rows.at(-1).slice(8))), ['', '', '', '']);
+  });
+  check('no crashes logged', () => assert.deepStrictEqual(h.errors, []));
+}
+
 console.log('Backend setup errors');
 check('no BOT_TOKEN in Script Properties: "not set up"', () => { const g2 = makeGas(CODE, { props: { BOT_TOKEN: '' }, members: { 111: 'member' } }); assert.strictEqual(g2.call({ action: 'init', initData: initData(ann) }).error, 'not_configured'); });
 check('no GROUP_ID: nobody gets in', () => { const g3 = makeGas(CODE, { props: { GROUP_ID: '' }, members: { 111: 'member' } }); assert.strictEqual(g3.call({ action: 'init', initData: initData(ann) }).error, 'not_member'); });

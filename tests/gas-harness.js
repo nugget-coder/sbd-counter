@@ -16,10 +16,12 @@ function makeGas(codePath, opts = {}) {
   function makeSheet(name) {
     const rows = [];
     const sh = {
-      name, rows, max: 6,
+      name, rows, max: 6, maxc: 26,
       getLastRow: () => rows.length,
       getMaxRows() { return this.max; }, insertRowsAfter(after, n) { this.max += n; stats.inserted += n; },
+      getMaxColumns() { return this.maxc; }, insertColumnsAfter(after, n) { this.maxc += n; },
       getRange(a, c, nr, nc) {
+        if (typeof a !== 'string' && c - 1 + (nc || 1) > sh.maxc) throw new Error('Range exceeds sheet columns');   // like Sheets
         if (typeof a === 'string') return { setValues(v) { v.forEach((r, i) => { rows[i] = r.slice(); }); return this; }, setFontWeight() { return this; }, setNumberFormat() { return this; }, setValue() { return this; }, setFormula() { return this; } };
         return {
           setValues(v) {

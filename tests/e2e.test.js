@@ -70,7 +70,8 @@ const groupList = () => { const c = gas.tg.chat; return c.length ? c[c.length - 
 const num = (page, k) => page.$eval('#n-' + k, (x) => +x.textContent);
 const queued = (page) => page.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('lo.v1.')); return k ? JSON.parse(localStorage.getItem(k)).queue.length : -1; });
 async function tab(page, name) { await page.click(`[data-tab="${name}"]`); await page.waitForSelector(`#v-${name === 'sold' ? 'sold' : name}:not([hidden])`); }
-async function pickEngagement(page, src) { await page.click('[data-add="eng"]'); await page.click(`#sheetBody [data-src="${src}"]`); }
+async function pickStations(page, list = ['sonos']) { for (const k of list) await page.click(`#sheetBody [data-stn="${k}"]`); await page.click('#stDone'); }
+async function pickEngagement(page, src, stations) { await page.click('[data-add="eng"]'); await page.click(`#sheetBody [data-src="${src}"]`); await pickStations(page, stations); }
 
 (async () => {
   freshSheet();
@@ -199,9 +200,39 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
     await A.click('#toastUndo'); assert.strictEqual(await num(A, 'eng'), 0);
     await until(() => rows('Engagements').length === 2); assert.strictEqual(sum('Engagements'), 0);
   });
+  await check('after "how did they hear", it asks which stations: 4 choices, Done only once one is ticked', async () => {
+    await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="walked"]');
+    assert.strictEqual(await A.textContent('#sheetTitle'), 'Which station did they visit?');
+    assert.deepStrictEqual(await A.$$eval('#sheetBody [data-stn] .sl', (l) => l.map((x) => x.textContent)), ['Christmas Gifts', 'Sonos', 'Santa’s Mail Room', 'Marshall / Bowers & Wilkins']);
+    assert.ok(await A.isDisabled('#stDone'));
+    await A.click('#sheetBody [data-stn="gifts"]'); assert.ok(!(await A.isDisabled('#stDone')));
+    await A.click('#sheetBody [data-stn="gifts"]'); assert.ok(await A.isDisabled('#stDone'));   // tap again to untick
+    assert.strictEqual(await num(A, 'eng'), 0);                                               // nothing counted yet
+  });
+  await check('closing at the stations step counts nothing', async () => {
+    const before = rows('Engagements').length;
+    await A.click('#sheetClose'); assert.ok(await A.isHidden('#sheet')); assert.strictEqual(await num(A, 'eng'), 0);
+    await A.waitForTimeout(700); assert.strictEqual(rows('Engagements').length, before);
+  });
+  await check('ticking 3 stations saves 1 under each of them in the sheet', async () => {
+    await pickEngagement(A, 'walked', ['gifts', 'mailroom', 'mb']); assert.strictEqual(await num(A, 'eng'), 1);
+    assert.match(await A.textContent('#toastText'), /3 stations/);
+    await until(() => rows('Engagements').some((r) => r[5] === 'Just walked past'));
+    const r = rows('Engagements').find((x) => x[5] === 'Just walked past');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r.slice(8, 12))), [1, '', 1, 1]);
+  });
+  await check('taking it back with − cancels the same 3 stations; Undo puts them back', async () => {
+    await A.click('[data-undo="eng"]'); await A.click('#sheetBody [data-src="walked"]'); assert.strictEqual(await num(A, 'eng'), 0);
+    await A.click('#toastUndo'); assert.strictEqual(await num(A, 'eng'), 1);
+    await until(() => rows('Engagements').filter((r) => r[5] === 'Just walked past').length === 3);
+    const w = rows('Engagements').filter((r) => r[5] === 'Just walked past').map((r) => JSON.parse(JSON.stringify(r.slice(8, 12))));
+    assert.deepStrictEqual(w, [[1, '', 1, 1], [-1, '', -1, -1], [1, '', 1, 1]]);
+    await A.click('[data-undo="eng"]'); await A.click('#sheetBody [data-src="walked"]');   // leave it at 0 for the next checks
+    await until(() => sum('Engagements', (r) => r[5] === 'Just walked past') === 0);
+  });
   await check('"Other" asks what it was and saves the typed answer', async () => {
     await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="other"]');
-    await A.fill('#otherText', 'Saw it on the news'); await A.click('#otherAdd');
+    await A.fill('#otherText', 'Saw it on the news'); await A.click('#otherAdd'); await pickStations(A);
     await until(() => rows('Engagements').some((r) => r[6] === 'Saw it on the news'));
     assert.strictEqual(await num(A, 'eng'), 1);
   });
@@ -215,13 +246,13 @@ async function pickEngagement(page, src) { await page.click('[data-add="eng"]');
   });
   await check('typed HTML in "Other" shows as text and never runs', async () => {
     await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="other"]');
-    await A.fill('#otherText', '<img src=x onerror="window.__pwned=1">'); await A.click('#otherAdd');
+    await A.fill('#otherText', '<img src=x onerror="window.__pwned=1">'); await A.click('#otherAdd'); await pickStations(A);
     await A.waitForTimeout(300); assert.strictEqual(await A.evaluate(() => window.__pwned), undefined);
     await until(() => rows('Engagements').some((r) => String(r[6]).startsWith('<img')));
   });
   await check('a formula typed in "Other" is saved as plain text in the sheet', async () => {
     await A.click('[data-add="eng"]'); await A.click('#sheetBody [data-src="other"]');
-    await A.fill('#otherText', '=IMPORTXML("http://x")'); await A.click('#otherAdd');
+    await A.fill('#otherText', '=IMPORTXML("http://x")'); await A.click('#otherAdd'); await pickStations(A);
     await until(() => rows('Engagements').some((r) => r[6] === `'=IMPORTXML("http://x")`));
   });
 

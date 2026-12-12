@@ -30,6 +30,14 @@ emoji (`1. Arc Ultra White 🔥`), and deletes its previous list, so the newest 
 names and colours only: no prices and no customer details. Engagements are never posted. The bot must stay an
 admin of the group so it can delete its old list.
 
+## Which station they visited
+
+After "How did they first hear about the pop-up?", the app asks "Which station did they visit?" with the four
+stations (Christmas Gifts, Sonos, Santa's Mail Room, Marshall / Bowers & Wilkins). The promoter ticks one or more and
+taps Done; closing the box counts nothing. Each engagement row gets a 1 under every ticked station (Engagements
+columns I to L, added by the backend on older sheets). Taking an engagement back with − writes -1 under the same
+stations, and Undo puts them back, so each column's total is always the number of visitors counted at that station.
+
 ## How saving works
 Each tap is an event with its own ID, queued on the phone until the backend confirms it. A weak signal never loses a tap,
 and a retried request never counts twice. The sheet keeps every change as a +1 or −1 row.
