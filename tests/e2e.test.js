@@ -445,26 +445,26 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
     await tab(A, 'price');
     await A.waitForFunction(() => /No prices in the sheet yet/.test(document.getElementById('prList').textContent), null, { timeout: 6000 });
   });
-  await check('Prices tab shows the sheet\'s list: Final price, then RRP · Direct · Voucher · % off, and "no offer" rows', async () => {
+  await check('Prices tab shows the sheet\'s list: one final price per product (RRP when there is no offer)', async () => {
     const sh = gas.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('Prices');   // made-up prices, for the test only
     sh.rows.push(['Brand', 'Category', 'Product', 'RRP', 'Pop-up price', 'Voucher', 'Final price'],
       ['Sonos', 'Single unit', 'Test Speaker One', 500, 450, 50, 400], ['Sonos', 'Single unit', 'Test Speaker Two', 300, '', '', ''],
       ['Marshall', 'TWS', 'Test Buds', 200, 180, 0, 180], ['Bowers & Wilkins', 'Headphones', 'Test Cans', 1000, 900, 0, 900]);
     await tab(A, 'home'); await tab(A, 'price');                        // opening the tab again fetches the list
     await A.waitForSelector('#prList .prow2', { timeout: 6000 });
-    const rowsShown = await A.$$eval('#prList .prow2', (l) => l.map((x) => [x.querySelector('.pn b').textContent, x.querySelector('.pn strong').textContent, x.querySelector('p').textContent].join(' | ')));
+    const rowsShown = await A.$$eval('#prList .prow2', (l) => l.map((x) => [x.querySelector('b').textContent, x.querySelector('strong').textContent].join(' | ')));
     assert.strictEqual(rowsShown.length, 4);
-    assert.strictEqual(rowsShown[0], 'Test Speaker One | Final$400 | RRP $500 · Direct $450 · Voucher −$50 · 20.0% off');
-    assert.strictEqual(rowsShown[1], 'Test Speaker Two | $300 | No pop-up offer');
-    assert.strictEqual(rowsShown[2], 'Test Buds | Final$180 | RRP $200 · 10.0% off');
+    assert.strictEqual(rowsShown[0], 'Test Speaker One | $400');
+    assert.strictEqual(rowsShown[1], 'Test Speaker Two | $300');
+    assert.strictEqual(rowsShown[2], 'Test Buds | $180');
     assert.deepStrictEqual(await A.$$eval('#prList h4', (l) => l.map((x) => x.textContent)), ['Single unit', 'TWS', 'Headphones']);
     assert.deepStrictEqual(await A.$$eval('#prList h3', (l) => l.map((x) => x.textContent)), ['Sonos', 'Marshall', 'Bowers & Wilkins']);
   });
   await check('search and brand buttons narrow the list', async () => {
-    await A.fill('#prSearch', 'buds'); assert.deepStrictEqual(await A.$$eval('#prList .pn b', (l) => l.map((x) => x.textContent)), ['Test Buds']);
+    await A.fill('#prSearch', 'buds'); assert.deepStrictEqual(await A.$$eval('#prList .prow2 b', (l) => l.map((x) => x.textContent)), ['Test Buds']);
     await A.fill('#prSearch', 'nothing like this'); assert.match(await A.textContent('#prList'), /No product matches/);
     await A.fill('#prSearch', ''); await A.click('#prBrands [data-brand="Bowers & Wilkins"]');
-    assert.deepStrictEqual(await A.$$eval('#prList .pn b', (l) => l.map((x) => x.textContent)), ['Test Cans']);
+    assert.deepStrictEqual(await A.$$eval('#prList .prow2 b', (l) => l.map((x) => x.textContent)), ['Test Cans']);
     await A.click('#prBrands [data-brand="All"]');
   });
   await check('tab bar: all four tabs open the right screen', async () => {
