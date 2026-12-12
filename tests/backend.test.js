@@ -242,6 +242,39 @@ console.log('Backend: prices');
   });
 }
 
+console.log('Backend: view as a promoter (admins only)');
+{
+  const h = makeGas(CODE, { props: { ADMINS: '111, 999' }, members: { 111: 'member', 555: 'member', 666: 'member' } }); h.ctx.setup();
+  const boss = initData(ann), cy = initData({ id: 555, first_name: 'Cy' }), di = { id: 666, first_name: 'Di' };
+  h.call({ action: 'profile', initData: cy, name: 'Cy', emoji: '🐝' });
+  h.call({ action: 'sync', initData: cy, events: [{ id: 'v1', kind: 'eng', delta: 1, source: 'mall' }, { id: 'v2', kind: 'eng', delta: 1, source: 'email' },
+    { id: 'v3', kind: 'sale', delta: 1, product: 'Sonos Era 100', colour: 'Black' }] });
+  h.call({ action: 'init', initData: initData(di) });
+  check('an admin gets the team list when signing in (A to Z, with emoji)', () => {
+    const r = h.call({ action: 'init', initData: boss });
+    assert.ok(r.admin); assert.deepStrictEqual(r.team.map((x) => [x.id, x.name, x.emoji]), [['111', 'Ann Tan', ''], ['555', 'Cy', '🐝'], ['666', 'Di', '']]);
+  });
+  check('a promoter who is not an admin gets no team list', () => { const r = h.call({ action: 'init', initData: cy }); assert.ok(r.ok); assert.ok(!r.admin && !r.team); });
+  check('admin views a promoter: their today counts, sources and sold list, nothing of the admin', () => {
+    const r = h.call({ action: 'viewas', initData: boss, id: '555' });
+    assert.ok(r.ok); assert.strictEqual(r.name, 'Cy'); assert.strictEqual(r.emoji, '🐝');
+    assert.deepStrictEqual(r.counts, { eng: 2, sales: 1 }); assert.deepStrictEqual(r.sources, { mall: 1, email: 1 });
+    assert.deepStrictEqual(r.sold.map((x) => [x.product, x.colour, x.n]), [['Sonos Era 100', 'Black', 1]]); assert.ok(!('taken' in r));
+  });
+  check('viewing changes nothing in the sheet', () => {
+    const before = JSON.stringify([h.sheets.Engagements.rows, h.sheets.Sales.rows, h.sheets.Promoters.rows]);
+    h.call({ action: 'viewas', initData: boss, id: '666' });
+    assert.strictEqual(JSON.stringify([h.sheets.Engagements.rows, h.sheets.Sales.rows, h.sheets.Promoters.rows]), before);
+  });
+  check('a promoter cannot view others', () => assert.strictEqual(h.call({ action: 'viewas', initData: cy, id: '111' }).error, 'not_admin'));
+  check('unknown promoter: not found', () => assert.strictEqual(h.call({ action: 'viewas', initData: boss, id: '42' }).error, 'not_found'));
+  check('no ADMINS set: nobody can view others', () => {
+    const h2 = makeGas(CODE, { members: { 111: 'member' } }); h2.ctx.setup();
+    assert.ok(!h2.call({ action: 'init', initData: boss }).admin);
+    assert.strictEqual(h2.call({ action: 'viewas', initData: boss, id: '111' }).error, 'not_admin');
+  });
+}
+
 console.log('Backend setup errors');
 check('no BOT_TOKEN in Script Properties: "not set up"', () => { const g2 = makeGas(CODE, { props: { BOT_TOKEN: '' }, members: { 111: 'member' } }); assert.strictEqual(g2.call({ action: 'init', initData: initData(ann) }).error, 'not_configured'); });
 check('no GROUP_ID: nobody gets in', () => { const g3 = makeGas(CODE, { props: { GROUP_ID: '' }, members: { 111: 'member' } }); assert.strictEqual(g3.call({ action: 'init', initData: initData(ann) }).error, 'not_member'); });

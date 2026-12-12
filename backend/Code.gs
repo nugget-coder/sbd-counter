@@ -6,6 +6,7 @@
  *   1. Project Settings > Script Properties, add:
  *        BOT_TOKEN  the bot's token from @BotFather (never paste it into this file)
  *        GROUP_ID   the promoter Telegram group's chat id, e.g. -1001234567890
+ *        ADMINS     optional: Telegram IDs (comma-separated) who may view the app as any promoter, read-only
  *   2. Choose doGet in the function menu and press Run once, so Google asks you to allow access.
  *      (The tabs below already exist. setup() only rebuilds any that go missing; it never deletes data.)
  *   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
@@ -81,7 +82,21 @@ function handle_(req) {
   var team = promoters_();
   who.profile = team.byId[who.id] || null;
   who.name = who.profile ? who.profile.name : who.tgName;      // the name they chose, else their Telegram name
-  if (req.action === 'init') { touchPromoter_(who); return today_(who, team); }
+  var admin = isAdmin_(props, who.id);
+  if (req.action === 'init') {
+    touchPromoter_(who);
+    var out = today_(who, team);
+    if (admin) { out.admin = true; out.team = teamList_(); }
+    return out;
+  }
+  if (req.action === 'viewas') {                                  // an admin sees one promoter's app, read-only
+    if (!admin) return { ok: false, error: 'not_admin' };
+    var id = String(req.id || ''), p = teamList_().filter(function (x) { return x.id === id; })[0];
+    if (!p) return { ok: false, error: 'not_found' };
+    var v = today_({ id: id, name: p.name, profile: team.byId[id] || null }, team);
+    delete v.taken; v.emoji = p.emoji;
+    return v;
+  }
   if (req.action === 'sync') {
     if (applyEvents_(who, req.events)) postSalesList_(token, props);
     return today_(who, team);
@@ -94,6 +109,19 @@ function handle_(req) {
     return today_(who, promoters_());
   }
   return { ok: false, error: 'bad_action' };
+}
+
+// ---------------------------------------------------------------- admins
+
+/** ADMINS in Script Properties: Telegram IDs, comma- or space-separated. */
+function isAdmin_(props, id) {
+  return String(props.getProperty('ADMINS') || '').split(/[\s,]+/).filter(Boolean).indexOf(String(id)) >= 0;
+}
+/** Everyone who has opened the app: id, the name they chose (else their Telegram name), emoji. A to Z. */
+function teamList_() {
+  return rows_('Promoters').filter(function (r) { return String(r[0]) !== ''; }).map(function (r) {
+    return { id: String(r[0]), name: String(r[5] || r[1] || '').replace(/^'/, ''), emoji: String(r[6] || '') };
+  }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
 }
 
 // ---------------------------------------------------------------- Telegram checks

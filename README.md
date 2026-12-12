@@ -47,6 +47,10 @@ Final price blank for items with no pop-up offer. The app shows Final price, RRP
 from the two) and "incl. $X off" when there is a voucher. Edit the tab any time; promoters see changes the next time
 they open Prices.
 
+## Viewing as a promoter (admins only)
+
+Add `ADMINS` in Apps Script > Project Settings > Script Properties: the Telegram IDs (comma-separated) of the people allowed to see the app as any promoter. Their Me tab then lists every promoter; tapping one shows that promoter's Home, Sold and Me for today, with a gold "Viewing as" banner. It is read-only: the counting buttons do nothing and nothing is saved. "Back to me" returns to your own numbers. Anyone not in `ADMINS` never sees the list, and the backend refuses their requests to view others. With no `ADMINS`, nobody can.
+
 ## How saving works
 Each tap is an event with its own ID, queued on the phone until the backend confirms it. A weak signal never loses a tap,
 and a retried request never counts twice. The sheet keeps every change as a +1 or −1 row.

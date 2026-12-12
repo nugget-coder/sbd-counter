@@ -470,6 +470,44 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
   await check('tab bar: all four tabs open the right screen', async () => {
     for (const t of ['home', 'sold', 'price', 'me']) { await tab(A, t); const vis = await A.$$eval('.view', (l) => l.filter((v) => !v.hidden).map((v) => v.id)); assert.deepStrictEqual(vis, ['v-' + t]); }
   });
+  console.log('View as a promoter (admins only)');
+  await check('not an admin: no "View as a promoter" list', async () => { await tab(A, 'me'); assert.strictEqual(await A.$$eval('.meteam', (l) => l.length), 0); });
+  let mine;
+  await check('admin (ADMINS in Script Properties): the Me tab lists the other promoters, not yourself', async () => {
+    gas.props.ADMINS = '111';
+    await A.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await A.waitForSelector('.meteam [data-view]', { timeout: 6000 });
+    const ids = await A.$$eval('.meteam [data-view]', (l) => l.map((x) => x.dataset.view));
+    assert.ok(ids.includes('333') && !ids.includes('111'), ids.join(','));
+    mine = { eng: await num(A, 'eng'), sales: await num(A, 'sales') };
+  });
+  await check('tap a promoter: their Home, Sold and Me, with a "Viewing as" banner', async () => {
+    await A.click('.meteam [data-view="333"]'); await A.waitForSelector('#viewbar:not([hidden])');
+    assert.match(await A.textContent('#vbText'), /^Viewing as 🎀 Ben$/);
+    assert.ok(await A.isVisible('#v-home'));
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date());
+    assert.strictEqual(await num(A, 'eng'), sum('Engagements', (r) => r[2] === '333' && r[1] === today));
+    assert.strictEqual(await num(A, 'sales'), 0);
+    await tab(A, 'sold'); assert.match(await A.textContent('#basket'), /Nothing sold yet today/);
+    await tab(A, 'me'); assert.strictEqual(await A.textContent('.mewho b'), 'Ben'); assert.match(await A.textContent('.me .mesec'), /Ben’s stats/);
+    assert.strictEqual(await A.$$eval('.meteam', (l) => l.length), 0);
+  });
+  await check('while viewing, nothing can be counted and nothing is saved', async () => {
+    const before = [rows('Engagements').length, rows('Sales').length];
+    await tab(A, 'home'); await A.click('[data-add="eng"]'); await A.click('[data-add="sales"]');
+    assert.ok(await A.isHidden('#sheet') && await A.isHidden('#picker'));
+    assert.match(await A.textContent('#toastText'), /Read-only/);
+    await A.waitForTimeout(600); assert.deepStrictEqual([rows('Engagements').length, rows('Sales').length], before);
+    const stored = await A.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('lo.v1.') && !x.endsWith('.prices')); return JSON.parse(localStorage.getItem(k)).counts; });
+    assert.deepStrictEqual(stored, mine, 'your own saved numbers are untouched');
+  });
+  await check('Back to me: your own numbers return and counting works again', async () => {
+    await A.click('#vbBack'); await A.waitForSelector('#viewbar', { state: 'hidden' });
+    assert.strictEqual(await A.textContent('.mewho b'), 'Annie');
+    await tab(A, 'home'); assert.strictEqual(await num(A, 'eng'), mine.eng); assert.strictEqual(await num(A, 'sales'), mine.sales);
+    const n0 = rows('Engagements').length; await pickEngagement(A, 'email'); await until(() => rows('Engagements').length === n0 + 1);
+    delete gas.props.ADMINS;
+  });
   await check('no script errors during the whole session', async () => { assert.deepStrictEqual(A.errors, [], A.errors.join(' | ')); });
   await A.ctx.close();
 

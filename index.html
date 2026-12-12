@@ -113,6 +113,19 @@ h1 span{display:block;white-space:nowrap}
 .prow2 .pim.n3 img{width:30px;height:30px}.prow2 .pim.n3 img+img{margin-left:-12px}
 .prow2 b{flex:1;min-width:0;font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
 .prow2 strong{flex:none;font:800 16px 'Archivo',sans-serif;color:var(--night)}
+/* Viewing as another promoter (admins only): a gold banner, and the counting buttons look switched off */
+.viewbar{flex:none;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 16px;background:var(--gold);color:var(--ink);font-size:14px;font-weight:600}
+.viewbar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewbar button{flex:none;border:0;border-radius:999px;background:var(--night);color:#fff;font:700 13px 'Archivo',sans-serif;padding:9px 14px;cursor:pointer}
+.count.viewing .tile .plus,.count.viewing .tile .undo{opacity:.3}
+.count.viewing .bhint,.count.viewing .medit{display:none}
+.meteam{display:flex;flex-direction:column;gap:8px}
+.meteam button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;text-align:left;border:0;background:var(--white);border-radius:16px;padding:8px 14px 8px 10px;font-weight:600;font-size:16px;font-family:inherit;color:var(--ink);cursor:pointer}
+.meteam button:disabled{opacity:.6}
+.meteam .e{flex:none;width:38px;height:38px;border-radius:50%;background:#F3EFE7;display:grid;place-items:center;font-size:19px;font-family:system-ui,sans-serif}
+.meteam .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meteam .go{flex:none;color:#A39A8C}
+.meteam + .mesec,.mesec.tm{margin-top:22px}
 .pmsg{padding:40px 20px;text-align:center;color:#8C8478;font-size:14px}
 /* Floating glass tab bar with a liquid lens that follows the thumb */
 .tabs{position:absolute;left:18px;right:18px;bottom:var(--tabgap);z-index:4;height:66px;padding:6px;display:grid;grid-template-columns:repeat(4,1fr);border-radius:999px;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -348,6 +361,7 @@ h1 span{display:block;white-space:nowrap}
       </section>
             <section class="count" id="count" hidden aria-label="Counter">
         <div class="strip" aria-hidden="true"></div>
+        <div class="viewbar" id="viewbar" role="status" hidden><span id="vbText"></span><button type="button" id="vbBack">Back to me</button></div>
         <div class="view" id="v-home"><main class="tiles" id="tiles"></main></div>
         <div class="view" id="v-sold" hidden><div class="basket" id="basket"></div></div>
         <div class="view" id="v-price" hidden>
@@ -728,14 +742,80 @@ h1 span{display:block;white-space:nowrap}
     const ava = ME.photo ? `<img src="${esc(ME.photo)}" alt="">` : esc(initials(ME.name));
     $('me').innerHTML = `<div class="mehead"><div class="avawrap"><div class="ava" aria-label="Your Telegram photo">${ava}</div>${ME.emoji ? `<span class="aemo" aria-label="Your emoji">${esc(ME.emoji)}</span>` : ''}</div><div class="mewho"><b>${esc(ME.name)}</b>${ME.handle ? `<span>${esc(ME.handle)}</span>` : ''}<button class="medit" id="meEdit" type="button">Change name or emoji</button></div></div>
       <hr class="meline">
-      <p class="mesec">Your stats</p>
+      <p class="mesec">${VIEW ? esc(ME.name.split(' ')[0]) + '’s stats' : 'Your stats'}</p>
       <div class="mestats">
         <div class="mestat"><span class="ic">${IC.eng}</span><div class="mt"><span class="ml">Engagements</span><b>${whole('eng')}</b></div></div>
         <div class="mestat"><span class="ic">${IC.sold}</span><div class="mt"><span class="ml">Items sold</span><b>${whole('sales')}</b></div></div>
         ${hoursMin == null ? '' : `<div class="mestat"><span class="ic">${IC.hours}</span><div class="mt"><span class="ml">Hours worked</span><b>${hm(hoursMin)}</b></div></div>`}
-      </div>`;
+      </div>${teamList()}`;
   }
-  $('me').addEventListener('click', (e) => { if (e.target.closest('#meEdit')) openSetup({ name: ME.name, emoji: ME.emoji, taken: TAKEN, editing: true }); });
+  $('me').addEventListener('click', (e) => {
+    if (e.target.closest('#meEdit')) return openSetup({ name: ME.name, emoji: ME.emoji, taken: TAKEN, editing: true });
+    const v = e.target.closest('[data-view]'); if (v) viewAs(v);
+  });
+
+  // ---- View as a promoter: only for admins (ADMINS in the backend's Script Properties).
+  // Home, Sold and Me show that promoter's numbers for today, read-only. Nothing is counted while viewing.
+  let ADMIN = false;                                                    // the sheet says if you are an admin
+  let TEAM = [];
+  let fetchView = () => Promise.resolve(null);                          // set by the live data layer
+  let VIEW = null, MINE = null;
+  const myId = () => String((tgUser && tgUser.id) || '');
+  function teamList() {
+    const others = TEAM.filter((p) => String(p.id) !== myId());
+    if (!ADMIN || VIEW || !others.length) return '';
+    return `<p class="mesec tm">View as a promoter</p><div class="meteam">${others.map((p) => `<button type="button" data-view="${esc(String(p.id))}"><span class="e">${p.emoji ? esc(p.emoji) : '🙂'}</span><span class="nm">${esc(p.name)}</span><span class="go" aria-hidden="true">›</span></button>`).join('')}</div>`;
+  }
+  function viewAs(btn) {
+    const p = TEAM.find((x) => String(x.id) === btn.dataset.view); if (!p) return;
+    btn.disabled = true;
+    fetchView(p.id).then((d) => {
+      btn.disabled = false;
+      if (!d || !d.ok) return note(d && d.error === 'not_admin' ? 'Only admins can view other promoters.' : 'Can’t load ' + p.name + ' right now. Try again.');
+      if (!MINE) MINE = { counts: Object.assign({}, counts), src: Object.assign({}, src), sold: sold.slice(), name: ME.name, emoji: ME.emoji, photo: ME.photo, handle: ME.handle };
+      VIEW = p;
+      showNums(d.counts || { eng: 0, sales: 0 }, d.sources || {}, groupsToItems(d.sold || []));
+      ME.name = p.name; ME.emoji = p.emoji || ''; ME.photo = ''; ME.handle = '';
+      $('count').classList.add('viewing'); $('viewbar').hidden = false;
+      $('vbText').textContent = 'Viewing as ' + (p.emoji ? p.emoji + ' ' : '') + p.name;
+      openKey = ''; frozen = null; bBrand = 'All';
+      onView(true, d); select(0, true); redraw();
+    }).catch(() => { btn.disabled = false; note('Can’t connect. Check your signal and try again.'); });
+  }
+  function leaveView() {
+    if (!VIEW) return;
+    VIEW = null; $('count').classList.remove('viewing'); $('viewbar').hidden = true;
+    showNums(MINE.counts, MINE.src, MINE.sold);
+    Object.assign(ME, { name: MINE.name, emoji: MINE.emoji, photo: MINE.photo, handle: MINE.handle }); MINE = null;
+    onView(false); select(3, true); redraw();
+  }
+  let onView = () => {};                                                // the live app swaps in that promoter's whole-event totals
+  function showNums(c, sources, items) {
+    counts.eng = c.eng || 0; counts.sales = c.sales || 0;
+    Object.keys(src).forEach((k) => delete src[k]); Object.assign(src, sources);
+    sold.splice(0, sold.length, ...items); counts.sales = sold.length;
+  }
+  function groupsToItems(gs) {
+    const out = [];
+    for (let i = gs.length - 1; i >= 0; i--) for (let k = 0; k < gs[i].n; k++) out.push({ name: gs[i].product, colour: gs[i].colour || '', t: new Date() });
+    return out;
+  }
+  function redraw() {
+    ['eng', 'sales'].forEach((k) => { $('n-' + k).textContent = counts[k]; $('t-' + k).querySelector('.undo').disabled = counts[k] === 0; });
+    renderBasket(); renderMe();
+  }
+  $('vbBack').addEventListener('click', () => { haptic('light'); leaveView(); });
+  // while viewing, the counting buttons only explain why nothing happens
+  $('count').addEventListener('click', (e) => {
+    if (!VIEW || !e.target.closest('#tiles button, #basket [data-q], #basket [data-inc], #basket [data-dec], #meEdit')) return;
+    e.preventDefault(); e.stopPropagation(); haptic('soft');
+    note('Read-only. Tap Back to me to count.');
+  }, true);
+  function note(text) {
+    clearTimeout(toastTimer); $('toast').classList.remove('ok'); $('toastUndo').hidden = true;
+    $('toastText').textContent = text; $('toast').hidden = false;
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 2600);
+  }
 
   // ---- First sign-in: the name to show, and an emoji that marks their sales in the group chat ----
   // Any one emoji they like, typed on their phone's emoji keyboard. One per promoter, so everyone can tell whose sale it is.
@@ -1002,6 +1082,7 @@ h1 span{display:block;white-space:nowrap}
     set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* storage blocked: the queue still lives in memory */ } }
   };
   function persist() {
+    if (VIEW) return;                                              // never save someone else's numbers as yours
     store.set({ day, counts, src, sold: groupsOf(sold), queue, totals, hoursMin, profile: ME.emoji ? { name: ME.name, emoji: ME.emoji } : null });
   }
   // sold[] as [{ product, colour, n }], most recent first (the same shape the backend sends)
@@ -1018,7 +1099,7 @@ h1 span{display:block;white-space:nowrap}
   // what is still waiting to be saved
   function pendingEng(source) { return queue.reduce((a, e) => e.kind === 'eng' && (!source || e.source === source) ? a + e.delta : a, 0); }
   function pendingSales() { return queue.reduce((a, e) => e.kind === 'sale' ? a + e.delta : a, 0); }
-  function whole(k) { return Math.max(0, (totals[k] || 0) + (k === 'eng' ? pendingEng() : pendingSales())); }
+  function whole(k) { if (VIEW) return totals[k] || 0; return Math.max(0, (totals[k] || 0) + (k === 'eng' ? pendingEng() : pendingSales())); }
 
   // stations: the ones ticked for a +1. A -1 sends none: the sheet takes them off the engagement it cancels.
   // restore: a +1 that undoes a -1, so the sheet puts back the stations that -1 took off.
@@ -1059,6 +1140,8 @@ h1 span{display:block;white-space:nowrap}
 
   // ---- the sheet's numbers, plus anything not yet saved
   function applyServer(r) {
+    if (r.admin) { ADMIN = true; TEAM = Array.isArray(r.team) ? r.team : []; }
+    if (VIEW) return;                                              // viewing someone else: yours update when you go back
     if (r.date && r.date !== day) { day = r.date; }
     totals = r.totals || totals; hoursMin = r.hoursMin == null ? null : r.hoursMin;
     if (r.profile) { ME.name = r.profile.name; ME.emoji = r.profile.emoji; }
@@ -1084,6 +1167,14 @@ h1 span{display:block;white-space:nowrap}
     if (!openKey) renderBasket();
     if (!$('v-me').hidden) renderMe();
   }
+
+  // ---- view as a promoter (admins only): the sheet sends that promoter's numbers; nothing is counted meanwhile
+  let mineTotals = null;
+  fetchView = (id) => api('viewas', { id });
+  onView = (on, d) => {
+    if (on) { if (!mineTotals) mineTotals = totals; totals = (d && d.totals) || { eng: 0, sales: 0 }; }
+    else { totals = mineTotals || totals; mineTotals = null; refresh(); }
+  };
 
   // ---- prices: from the sheet's Prices tab, only for signed-in group members. Kept on the phone for when there's no signal.
   const PKEY = KEY + '.prices';
