@@ -542,3 +542,22 @@ function checkGroup() {
   var date = sgDate_(), items = salesListToday_(date), last = props.getProperty('LIST_MSG') || '(none yet)';
   console.log('Sales on today\'s list: ' + items.length + ' | last list the bot posted: ' + last);
 }
+
+// ---------------------------------------------------------------- invite link for new promoters
+
+/**
+ * Makes a link to join the promoter group, and writes it to the Execution log. Run it from the editor
+ * (choose makeInviteLink in the function menu, press Run). Robert must be a group admin allowed to invite users.
+ * People who tap the link ask to join; a group admin approves each one in Telegram, so a forwarded link lets no one in.
+ * The link stops working after the pop-up ends (28 Dec 2026).
+ */
+function makeInviteLink() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('BOT_TOKEN'), group = props.getProperty('GROUP_ID');
+  if (!token || !group) throw new Error('Add BOT_TOKEN and GROUP_ID in Project Settings > Script Properties first.');
+  var r = tgCall_(token, 'createChatInviteLink', { chat_id: group, name: 'Landmark promoters (Dec 2026)',
+    creates_join_request: true, expire_date: Math.floor(Date.UTC(2026, 11, 27, 16, 0, 0) / 1000) });   // 28 Dec 00:00 Singapore
+  if (!(r && r.ok)) throw new Error('Telegram said: ' + (r && r.description) +
+    '. Make Robert a group admin with "Invite users via link" switched on.');
+  console.log('Send this link to the new promoters. Approve each join request in the group:\n' + r.result.invite_link);
+}
