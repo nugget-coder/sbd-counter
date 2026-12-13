@@ -445,19 +445,19 @@ async function pickEngagement(page, src, stations) { await page.click('[data-add
     await tab(A, 'price');
     await A.waitForFunction(() => /No prices in the sheet yet/.test(document.getElementById('prList').textContent), null, { timeout: 6000 });
   });
-  await check('Prices tab shows the sheet\'s list: one final price per product (RRP when there is no offer)', async () => {
+  await check('Prices tab shows the sheet\'s list: RRP and final price per product (final = RRP when there is no offer)', async () => {
     const sh = gas.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('Prices');   // made-up prices, for the test only
     sh.rows.push(['Brand', 'Category', 'Product', 'RRP', 'Pop-up price', 'Voucher', 'Final price'],
       ['Sonos', 'Single unit', 'Test Speaker One', 500, 450, 50, 400], ['Sonos', 'Single unit', 'Test Speaker Two', 300, '', '', ''],
       ['Marshall', 'TWS', 'Test Buds', 200, 180, 0, 180], ['Bowers & Wilkins', 'Headphones', 'Test Cans', 1000, 900, 0, 900]);
     await tab(A, 'home'); await tab(A, 'price');                        // opening the tab again fetches the list
     await A.waitForSelector('#prList .prow2', { timeout: 6000 });
-    const rowsShown = await A.$$eval('#prList .prow2', (l) => l.map((x) => [x.querySelector('b').textContent, x.querySelector('strong').textContent].join(' | ')));
+    const rowsShown = await A.$$eval('#prList .prow2', (l) => l.map((x) => [x.querySelector('b').textContent, x.querySelector('.rrp').textContent, x.querySelector('strong').textContent].join(' | ')));
     assert.strictEqual(rowsShown.length, 4);
-    assert.strictEqual(rowsShown[0], 'Test Speaker One | $400');
-    assert.strictEqual(rowsShown[1], 'Test Speaker Two | $300');
-    assert.strictEqual(rowsShown[2], 'Test Buds | $180');
-    assert.deepStrictEqual(await A.$$eval('#prList h4', (l) => l.map((x) => x.textContent)), ['Single unit', 'TWS', 'Headphones']);
+    assert.strictEqual(rowsShown[0], 'Test Speaker One | $500 | $400');
+    assert.strictEqual(rowsShown[1], 'Test Speaker Two | $300 | $300');
+    assert.strictEqual(rowsShown[2], 'Test Buds | $200 | $180');
+    assert.deepStrictEqual(await A.$$eval('#prList h4 .hc', (l) => l.map((x) => x.textContent)), ['Single unit', 'TWS', 'Headphones']);
     assert.deepStrictEqual(await A.$$eval('#prList h3', (l) => l.map((x) => x.textContent)), ['Sonos', 'Marshall', 'Bowers & Wilkins']);
   });
   await check('search and brand buttons narrow the list', async () => {

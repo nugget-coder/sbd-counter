@@ -102,16 +102,20 @@ h1 span{display:block;white-space:nowrap}
 .plst h3{margin:14px 4px 6px;font:800 13px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
 .plst h3:first-child{margin-top:4px}
 .pgrp{background:var(--white);border-radius:16px;overflow:hidden}
-.plst h4{margin:0;padding:9px 14px 7px;background:#F7F4EF;border-top:1px solid #EEE9E1;border-bottom:1px solid #EEE9E1;font:700 11px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
+.plst h4{display:flex;align-items:baseline;gap:10px;margin:0;padding:9px 12px 7px;background:#F7F4EF;border-top:1px solid #EEE9E1;border-bottom:1px solid #EEE9E1;font:700 11px 'Archivo',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7D766B}
 .pgrp h4:first-child{border-top:0}
+.plst h4 .hc{flex:1;min-width:0}
+.plst h4 .hr,.prow2 .rrp{flex:none;width:52px;text-align:right;white-space:nowrap}
+.plst h4 .hf,.prow2 strong{flex:none;width:60px;text-align:right;white-space:nowrap}
+.prow2 .rrp{font-size:13px;font-weight:500;color:#8C8478;font-variant-numeric:tabular-nums}
 .pgrp h4+.prow2{border-top:0}
-.prow2{display:flex;align-items:center;gap:12px;padding:8px 14px}
+.prow2{display:flex;align-items:center;gap:10px;padding:8px 12px}
 .prow2+.prow2{border-top:1px solid #F4F1EC}
-.prow2 .pim{flex:none;display:flex;width:56px;height:48px;align-items:center;justify-content:center}
-.prow2 .pim img{width:48px;height:48px;object-fit:contain;mix-blend-mode:multiply}
-.prow2 .pim.n2 img{width:36px;height:36px}.prow2 .pim.n2 img+img{margin-left:-14px}
-.prow2 .pim.n3 img{width:30px;height:30px}.prow2 .pim.n3 img+img{margin-left:-12px}
-.prow2 b{flex:1;min-width:0;font-weight:600;font-size:15px;color:var(--ink);line-height:1.3}
+.prow2 .pim{flex:none;display:flex;width:44px;height:44px;align-items:center;justify-content:center}
+.prow2 .pim img{width:42px;height:42px;object-fit:contain;mix-blend-mode:multiply}
+.prow2 .pim.n2 img{width:30px;height:30px}.prow2 .pim.n2 img+img{margin-left:-14px}
+.prow2 .pim.n3 img{width:24px;height:24px}.prow2 .pim.n3 img+img{margin-left:-8px}
+.prow2 b{flex:1;min-width:0;font-weight:600;font-size:14.5px;color:var(--ink);line-height:1.3}
 .prow2 strong{flex:none;font:800 16px 'Archivo',sans-serif;color:var(--night)}
 /* Viewing as another promoter (admins only): a gold banner, and the counting buttons look switched off */
 .viewbar{flex:none;display:flex;align-items:center;gap:10px;padding:9px 10px 9px 16px;background:var(--gold);color:var(--ink);font-size:14px;font-weight:600}
@@ -973,11 +977,11 @@ h1 span{display:block;white-space:nowrap}
     rows.forEach((r) => {
       const [b, c, name, rrp, , , fin] = r;
       if (b !== brand) { html += (brand ? '</div>' : '') + `<h3>${esc(b)}</h3><div class="pgrp">`; brand = b; cat = ''; }
-      if (c !== cat) { html += `<h4>${esc(c)}</h4>`; cat = c; }
+      if (c !== cat) { html += `<h4><span class="hc">${esc(c)}</span><span class="hr">RRP</span><span class="hf">Final</span></h4>`; cat = c; }
       const offer = fin != null && fin !== '' && Number(fin) < Number(rrp);
       const price = offer ? fin : rrp;
       const ims = priceThumbs(b, name);
-      html += `<div class="prow2"><span class="pim n${ims.length}">${ims.map((u) => `<img src="${u}" alt="">`).join('')}</span><b>${esc(name)}</b><strong>${price == null ? '' : money(price)}</strong></div>`;
+      html += `<div class="prow2"><span class="pim n${ims.length}">${ims.map((u) => `<img src="${u}" alt="">`).join('')}</span><b>${esc(name)}</b><span class="rrp">${rrp == null ? '' : money(rrp)}</span><strong>${price == null ? '' : money(price)}</strong></div>`;
     });
     box.innerHTML = html + '</div>';
   }
